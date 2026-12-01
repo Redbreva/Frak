@@ -1,0 +1,21 @@
+# SwiftPM build & IDE artifacts
+.build/
+.swiftpm/
+Package.resolved
+*.xcodeproj
+*.xcworkspace
+*.xcuserdata
+
+# macOS & Python metadata
+.DS_Store
+**/.DS_Store
+__pycache__/
+**/__pycache__/
+*.pyc
+
+# Bundled app & release artifacts
+Frak.app/
+*.iconset/
+assets/AppIcon.icns
+dist/
+snapshots/
