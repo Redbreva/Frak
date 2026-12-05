@@ -60,11 +60,19 @@ A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software 
 
 ## Building & Testing
 
+Everything builds outside iCloud Drive, in `~/Developer/Builds/Frak` (`FRAK_BUILD_DIR` to change it).
+
 ```zsh
 ./bundle_app.sh
-open "Frak.app"
+open ~/Developer/Builds/Frak/Frak.app
 ```
 
 ```zsh
-swift test
+./run_tests.sh
+```
+
+Make release packages (DMG, zip, checksums in `~/Developer/Builds/Frak/dist/`):
+
+```zsh
+./package_release.sh 1.0
 ```

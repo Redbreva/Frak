@@ -1,9 +1,15 @@
 #!/bin/zsh
+# Builds "Frak.app" (release) outside iCloud Drive, in
+#   ~/Developer/Builds/Frak/Frak.app   (FRAK_BUILD_DIR=<dir> to change it)
+# with SwiftPM's build folder beside it. Nothing is built in the repo: iCloud tags files with
+# extended attributes that codesign refuses, and makes conflict copies of files it is syncing.
 set -euo pipefail
 
 cd "$(dirname "$0")"
+BUILD_DIR="${FRAK_BUILD_DIR:-$HOME/Developer/Builds/Frak}"
+mkdir -p "$BUILD_DIR"
 
-BUILD_FLAGS=(${=SWIFT_BUILD_FLAGS:-})
+BUILD_FLAGS=(${=SWIFT_BUILD_FLAGS:-} --scratch-path "$BUILD_DIR/.build")
 swift build -c release "${BUILD_FLAGS[@]}"
 
 BIN_DIR="$(swift build -c release --show-bin-path "${BUILD_FLAGS[@]}")"
@@ -87,9 +93,9 @@ xattr -cr "$APP"
 codesign --force --deep -s - "$APP"
 codesign --verify --deep --strict "$APP"
 
-rm -rf "$APP_NAME"
-ditto --norsrc --noextattr "$APP" "$APP_NAME"
-xattr -dr com.apple.FinderInfo "$APP_NAME" 2>/dev/null || true
+rm -rf "$BUILD_DIR/$APP_NAME"
+ditto --norsrc --noextattr "$APP" "$BUILD_DIR/$APP_NAME"
+xattr -dr com.apple.FinderInfo "$BUILD_DIR/$APP_NAME" 2>/dev/null || true
 rm -rf "$WORK"
 
-echo "Built $PWD/$APP_NAME"
+echo "Built $BUILD_DIR/$APP_NAME"
