@@ -1,4 +1,4 @@
-# Frak! (macOS Native Edition)
+# Frak! (macOS Native Edition) — v1.0
 
 A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software classic **Frak!**, built in Swift with **AppKit**, **Metal**, **AVAudioEngine**, **GameController**, and **CoreHaptics** — with zero external dependencies.
 
@@ -18,7 +18,17 @@ A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software 
 |---|---|---|
 | ![Upside Down](docs/07_upside_down.png) | ![Arcade CRT](docs/10_crt.png) | ![BBC Micro](docs/11_micro.png) |
 
-## Classic Gameplay & 3-Level Looping
+## Downloads
+
+| Release | What | Files |
+|---|---|---|
+| **v1.0** | Current version (this code) | `Frak-v1.0-macOS-arm64.dmg`, `Frak-v1.0-macOS-arm64.zip` |
+
+It is on the [Releases](../../releases) page. The app is ad hoc signed, not notarised: the first time, right-click **Frak.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
+
+## Key Features
+
+### Classic Gameplay & 3-Level Looping
 
 - **Exact 1984 Disk Levels & Authentic Movement**:
   - Authentic platform, ladder, rope, chain, enemy, pickup, and spawn coordinates decoded directly from `Disc006-Frak.ssd`.
@@ -38,7 +48,7 @@ A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software 
   - Persistent Top-8 high-score table (`~/Library/Application Support/Frak/highscores.json`) with 3-initial entry and a deterministic 6-word absurd secret score phrase generator.
   - Extra life awarded every `10,000` points (up to 5 lives).
 
-## Display Modes (`G` or View Menu)
+### Display Modes (`G` or View Menu)
 
 - **Modern HD**: 3D animated-film CGI Trogg (8-frame left/right walk cycles, throw, rear climb, and studio HUD portrait), 3D Scrubblies, Poglets, Hooters, pickups, and 3D sculpted platforms/climbables over HDR parallax skies with subtle bloom.
 - **Arcade CRT**: Curved CRT glass, scanlines, RGB shadow-mask phosphor grille, and halation over the 3D Modern HD artwork.
@@ -57,6 +67,12 @@ A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software 
   - **Yo-Yo (Hold to Extend)**: Square / Circle / R1 / R2 (PS) / X / B / RB / RT (Xbox)
   - **Pause**: Options / Menu
   - Includes CoreHaptics rumble and stage/lights-out/death reactive DualSense light bar illumination.
+
+## User Guide
+
+The illustrated user guide, `Frak_UserGuide.pdf`, is packed beside the app in the release downloads (from the next release on).
+
+It is built from `docs/guide/Frak_UserGuide.md` by `python3 docs/guide/build_guide.py` (it needs `wordcraft-cli`, and Swift to check the page layout). Edit the Markdown, not the PDF: the PDF is not kept in the repository, and `./package_release.sh` rebuilds it.
 
 ## Building & Testing
 
@@ -77,6 +93,14 @@ Make release packages (DMG, zip, checksums in `~/Developer/Builds/Frak/dist/`):
 ./package_release.sh 1.0
 ```
 
-## User Guide
+## Project Structure
 
-The illustrated user guide, `Frak_UserGuide.pdf`, is packed beside the app in the release downloads (from the next release on). The guide is built from `docs/guide/Frak_UserGuide.md` by `python3 docs/guide/build_guide.py` (it needs `wordcraft-cli`, and Swift to check the page layout): the PDF is not kept in the repository, and `./package_release.sh` rebuilds it.
+| Path | What |
+|---|---|
+| `Sources/FrakCore/` | The game: engine (`FrakEngine.swift`), the levels decoded from the original disc (`LevelData.swift`), high scores |
+| `Sources/FrakApp/` | The Mac app: Metal renderer and shaders (`Renderer.swift`, `Shaders.swift`), art and sprite atlas, screens and effects, audio, input, app icon and `--snapshot`, and the original sprite bank (`SpriteBankData.swift`) |
+| `Tests/FrakCoreTests/` | The tests |
+| `reference/` | The original disc image (`Disc006-Frak.ssd`), its decoded files and the scripts that decode it |
+| `assets/` | The app icon |
+| `docs/` | The gallery pictures, and `guide/` (the user guide's source) |
+| `bundle_app.sh`, `run_tests.sh`, `package_release.sh` | Build the app, run the tests, make the release downloads |

@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-SSD_PATH = ROOT / "Disc006-Frak.ssd"
+SSD_PATH = ROOT / "reference" / "Disc006-Frak.ssd"
 DECODED_DIR = ROOT / "reference" / "decoded_ssd"
 SPRITES_DIR = ROOT / "reference" / "sprites"
 NATIVE_DIR = SPRITES_DIR / "native_1x"
@@ -273,7 +273,7 @@ def main() -> None:
     readme = [
         "# Decoded Disc006-Frak.ssd Reference Archive",
         "",
-        "Extracted from `Frak/Disc006-Frak.ssd` (Acorn DFS, 204,800 bytes).",
+        "Extracted from `Frak/reference/Disc006-Frak.ssd` (Acorn DFS, 204,800 bytes).",
         "",
         "## DFS Catalog",
         "",

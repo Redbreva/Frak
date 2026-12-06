@@ -1,6 +1,6 @@
 # Decoded Disc006-Frak.ssd Reference Archive
 
-Extracted from `Frak/Disc006-Frak.ssd` (Acorn DFS, 204,800 bytes).
+Extracted from `Frak/reference/Disc006-Frak.ssd` (Acorn DFS, 204,800 bytes).
 
 ## DFS Catalog
 
