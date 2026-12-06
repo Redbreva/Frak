@@ -76,3 +76,7 @@ Make release packages (DMG, zip, checksums in `~/Developer/Builds/Frak/dist/`):
 ```zsh
 ./package_release.sh 1.0
 ```
+
+## User Guide
+
+The illustrated user guide, `Frak_UserGuide.pdf`, is packed beside the app in the release downloads (from the next release on). The guide is built from `docs/guide/Frak_UserGuide.md` by `python3 docs/guide/build_guide.py` (it needs `wordcraft-cli`, and Swift to check the page layout): the PDF is not kept in the repository, and `./package_release.sh` rebuilds it.
