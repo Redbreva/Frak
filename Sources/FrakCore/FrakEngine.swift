@@ -34,6 +34,9 @@ public final class FrakEngine {
     private var footstepTimer: Double = 0
     private var attractTime: Double = 0
     private var mustReleaseUpBeforeClimb: Bool = false
+    private var mustReleaseDownBeforeClimb: Bool = false
+    private var activeClimbableIndex: Int? = nil
+    private var fireBufferTimer: Double = 0
     private var rngState: UInt64 = 0xCAFEBABEDEADBEEF
 
     public var levelIndex: Int { ((stageNumber - 1) % 3 + 3) % 3 }
@@ -247,9 +250,14 @@ public final class FrakEngine {
         if !input.up {
             mustReleaseUpBeforeClimb = false
         }
-        let moveDir: Double = (input.left ? -1 : 0) + (input.right ? 1 : 0)
-        if moveDir != 0 && !yoYo.isActive {
-            trogg.facing = moveDir < 0 ? .left : .right
+        if !input.down {
+            mustReleaseDownBeforeClimb = false
+        }
+        let rawMove: Double = input.moveX ?? ((input.left ? -1 : 0) + (input.right ? 1 : 0))
+        let moveDir: Double = min(1.0, max(-1.0, rawMove))
+        let moveSign: Double = abs(moveDir) > 0.05 ? (moveDir < 0 ? -1.0 : 1.0) : 0.0
+        if moveSign != 0 && !yoYo.isActive {
+            trogg.facing = moveSign < 0 ? .left : .right
         }
 
         let climbReachX = 18.0
@@ -257,33 +265,40 @@ public final class FrakEngine {
         // Grabbing / climbing ladder, rope, or chain
         if !trogg.onLadder && !yoYo.isActive {
             if trogg.onGround && input.up && !mustReleaseUpBeforeClimb,
-               let c = climbableToGrabUp(at: trogg.pos, reachX: climbReachX) {
-                enterClimbable(c)
-                if trogg.pos.y > c.bottomY {
-                    trogg.pos.y = c.bottomY
+               let hit = climbableToGrabUp(at: trogg.pos, reachX: climbReachX) {
+                enterClimbable(index: hit.index, hit.piece)
+                let effBottom = level.effectiveBottomY(for: hit.piece)
+                if trogg.pos.y > effBottom {
+                    trogg.pos.y = effBottom
                 }
                 return
-            } else if input.down, let c = climbableToGrabDown(at: trogg.pos, reachX: climbReachX) {
-                enterClimbable(c)
-                trogg.pos.y = max(trogg.pos.y + 4.0, c.climbTopY + 4.0)
+            } else if input.down && !mustReleaseDownBeforeClimb,
+                      let hit = climbableToGrabDown(at: trogg.pos, reachX: climbReachX) {
+                enterClimbable(index: hit.index, hit.piece)
+                trogg.pos.y = max(trogg.pos.y + 4.0, hit.piece.climbTopY + 4.0)
                 return
             }
         }
 
         if trogg.onLadder {
-            guard let c = activeClimbable(at: trogg.pos) else {
+            guard let active = activeClimbable(at: trogg.pos) else {
                 trogg.onLadder = false
+                activeClimbableIndex = nil
                 trogg.onGround = false
                 trogg.fallStartY = trogg.pos.y
                 trogg.motion = .falling
                 return
             }
+            activeClimbableIndex = active.index
+            let c = active.piece
+            let effBottom = level.effectiveBottomY(for: c)
 
             if input.jumpPressed {
                 // Jump off ladder cleanly
                 trogg.onLadder = false
+                activeClimbableIndex = nil
                 trogg.onGround = false
-                trogg.vel = Vec2(moveDir * WorldConfig.walkSpeed * 0.85, WorldConfig.jumpVelocityY)
+                trogg.vel = Vec2(moveSign * WorldConfig.jumpMoveSpeedX * 0.85, WorldConfig.jumpVelocityY)
                 trogg.fallStartY = trogg.pos.y
                 trogg.motion = .jumping
                 soundEvents.append(.jump)
@@ -304,6 +319,7 @@ public final class FrakEngine {
             // 1) Auto-top-out cleanly onto the upper platform when holding Up reaches climbTopY
             if climbDir < 0 && trogg.pos.y <= c.climbTopY + 2.0 {
                 trogg.onLadder = false
+                activeClimbableIndex = nil
                 trogg.onGround = true
                 mustReleaseUpBeforeClimb = true
                 trogg.pos.y = c.climbTopY
@@ -312,18 +328,19 @@ public final class FrakEngine {
                 }
                 trogg.vel = .zero
                 trogg.fallStartY = trogg.pos.y
-                trogg.motion = moveDir != 0 ? .walking : .idle
+                trogg.motion = abs(moveDir) > 0.05 ? .walking : .idle
                 recordSafePosIfValid()
                 return
             }
 
             // 2) Effortless sideways step-off onto any adjacent/intersecting platform deck
-            if moveDir != 0, let stepPlat = sidewaysStepPlatform(from: trogg.pos, dir: moveDir, climbable: c) {
+            if abs(moveDir) > 0.15, let stepPlat = sidewaysStepPlatform(from: trogg.pos, dir: moveSign, climbable: c) {
                 trogg.onLadder = false
+                activeClimbableIndex = nil
                 trogg.onGround = true
                 trogg.pos.y = stepPlat.topY
-                trogg.pos.x = min(max(trogg.pos.x + moveDir * 8.0, stepPlat.minX + 4.0), stepPlat.maxX - 4.0)
-                trogg.vel = Vec2(moveDir * WorldConfig.walkSpeed, 0)
+                trogg.pos.x = min(max(trogg.pos.x + moveSign * 8.0, stepPlat.minX + 4.0), stepPlat.maxX - 4.0)
+                trogg.vel = Vec2(moveSign * WorldConfig.walkSpeed, 0)
                 trogg.fallStartY = stepPlat.topY
                 trogg.motion = .walking
                 recordSafePosIfValid()
@@ -331,10 +348,12 @@ public final class FrakEngine {
             }
 
             // 3) Reaching bottom of climbable
-            if climbDir > 0 && trogg.pos.y >= c.bottomY {
-                if let floorPlat = level.supportingPlatform(x: trogg.pos.x, y: c.bottomY, tol: 22.0, footHalf: 12.0) {
+            if climbDir > 0 && trogg.pos.y >= effBottom {
+                if let floorPlat = level.supportingPlatform(x: trogg.pos.x, y: effBottom, tol: 22.0, footHalf: 12.0) {
                     trogg.onLadder = false
+                    activeClimbableIndex = nil
                     trogg.onGround = true
+                    mustReleaseDownBeforeClimb = true
                     trogg.pos.y = floorPlat.topY
                     trogg.vel = .zero
                     trogg.fallStartY = floorPlat.topY
@@ -344,8 +363,10 @@ public final class FrakEngine {
                 } else {
                     // Dangling rope/chain with empty sky underneath -> drop cleanly off bottom
                     trogg.onLadder = false
+                    activeClimbableIndex = nil
                     trogg.onGround = false
-                    trogg.pos.y = c.bottomY + 2.0
+                    mustReleaseDownBeforeClimb = true
+                    trogg.pos.y = effBottom + 2.0
                     trogg.vel = Vec2(0, 12.0)
                     trogg.fallStartY = trogg.pos.y
                     trogg.motion = .falling
@@ -353,7 +374,7 @@ public final class FrakEngine {
                 }
             }
 
-            trogg.pos.y = max(c.climbTopY, min(c.bottomY, trogg.pos.y))
+            trogg.pos.y = max(c.climbTopY, min(effBottom, trogg.pos.y))
             trogg.motion = .climbing
             trogg.pos.x = min(max(WorldConfig.troggHalfWidth, trogg.pos.x), level.worldWidth - WorldConfig.troggHalfWidth)
             return
@@ -366,7 +387,7 @@ public final class FrakEngine {
             if input.jumpPressed && !yoYo.isActive {
                 mustReleaseUpBeforeClimb = false
                 trogg.onGround = false
-                trogg.vel = Vec2(moveDir * WorldConfig.walkSpeed, WorldConfig.jumpVelocityY)
+                trogg.vel = Vec2(moveSign * WorldConfig.jumpMoveSpeedX, WorldConfig.jumpVelocityY)
                 trogg.fallStartY = trogg.pos.y
                 trogg.motion = .jumping
                 soundEvents.append(.jump)
@@ -394,7 +415,7 @@ public final class FrakEngine {
                 } else {
                     trogg.onGround = false
                     // Signature Frak! mechanic: stepping off a ledge launches a diagonal slide-fall
-                    let slideDir = moveDir != 0 ? moveDir : trogg.facing.rawValue
+                    let slideDir = moveSign != 0 ? moveSign : trogg.facing.rawValue
                     trogg.vel = Vec2(slideDir * WorldConfig.slideFallSpeedX, 18.0)
                     trogg.fallStartY = trogg.pos.y
                     trogg.motion = .falling
@@ -406,13 +427,13 @@ public final class FrakEngine {
             let prevVy = trogg.vel.y
 
             if trogg.motion == .jumping {
-                if moveDir != 0 {
-                    let targetVx = moveDir * WorldConfig.walkSpeed
+                if moveSign != 0 {
+                    let targetVx = moveSign * WorldConfig.jumpMoveSpeedX
                     trogg.vel.x += (targetVx - trogg.vel.x) * min(1, dt * 6.0)
                 }
             } else {
-                if moveDir != 0 {
-                    trogg.vel.x += moveDir * 48.0 * dt
+                if moveSign != 0 {
+                    trogg.vel.x += moveSign * 48.0 * dt
                     let maxDrift = WorldConfig.slideFallSpeedX * 1.2
                     trogg.vel.x = min(max(-maxDrift, trogg.vel.x), maxDrift)
                 }
@@ -432,10 +453,11 @@ public final class FrakEngine {
             trogg.pos.y += trogg.vel.y * dt
 
             // Catch ladder/rope/chain mid-air if holding up or down
-            if (input.up || input.down) && !mustReleaseUpBeforeClimb,
-               let c = level.climbable(nearX: trogg.pos.x, y: trogg.pos.y, minYPad: -4.0, maxYPad: 12.0, reachX: 16.0) {
-                enterClimbable(c)
-                trogg.pos.y = min(max(c.climbTopY + 2.0, trogg.pos.y), c.bottomY)
+            if (input.up && !mustReleaseUpBeforeClimb) || (input.down && !mustReleaseDownBeforeClimb),
+               let hit = climbableIndexed(nearX: trogg.pos.x, y: trogg.pos.y, minYPad: -4.0, maxYPad: 12.0, reachX: 16.0) {
+                enterClimbable(index: hit.index, hit.piece)
+                let effBottom = level.effectiveBottomY(for: hit.piece)
+                trogg.pos.y = min(max(hit.piece.climbTopY + 2.0, trogg.pos.y), effBottom)
                 return
             }
 
@@ -464,8 +486,9 @@ public final class FrakEngine {
         }
     }
 
-    private func enterClimbable(_ c: ClimbablePiece) {
+    private func enterClimbable(index: Int, _ c: ClimbablePiece) {
         trogg.onLadder = true
+        activeClimbableIndex = index
         trogg.onGround = false
         trogg.vel = .zero
         trogg.pos.x = c.centerX
@@ -473,34 +496,57 @@ public final class FrakEngine {
         trogg.motion = .climbing
     }
 
-    private func climbableToGrabUp(at pos: Vec2, reachX: Double) -> ClimbablePiece? {
-        var best: ClimbablePiece?
+    private func climbableIndexed(nearX x: Double, y: Double, minYPad: Double, maxYPad: Double, reachX: Double) -> (index: Int, piece: ClimbablePiece)? {
+        var best: (Int, ClimbablePiece)?
         var bestDx = Double.infinity
-        for c in level.climbables {
-            let dx = abs(pos.x - c.centerX)
-            if dx <= reachX && pos.y >= c.climbTopY + 3.0 && pos.y <= c.bottomY + 26.0 && dx < bestDx {
-                best = c
+        for (i, c) in level.climbables.enumerated() {
+            let dx = abs(x - c.centerX)
+            let effBottom = level.effectiveBottomY(for: c)
+            if dx <= reachX && y >= (c.climbTopY - minYPad) && y <= (effBottom + maxYPad) && dx < bestDx {
+                best = (i, c)
                 bestDx = dx
             }
         }
         return best
     }
 
-    private func climbableToGrabDown(at pos: Vec2, reachX: Double) -> ClimbablePiece? {
-        var best: ClimbablePiece?
+    private func climbableToGrabUp(at pos: Vec2, reachX: Double) -> (index: Int, piece: ClimbablePiece)? {
+        var best: (Int, ClimbablePiece)?
         var bestDx = Double.infinity
-        for c in level.climbables {
+        for (i, c) in level.climbables.enumerated() {
             let dx = abs(pos.x - c.centerX)
-            if dx <= reachX && pos.y >= c.climbTopY - 8.0 && pos.y <= c.bottomY - 4.0 && dx < bestDx {
-                best = c
+            let effBottom = level.effectiveBottomY(for: c)
+            if dx <= reachX && pos.y >= c.climbTopY + 3.0 && pos.y <= effBottom + 18.0 && dx < bestDx {
+                best = (i, c)
                 bestDx = dx
             }
         }
         return best
     }
 
-    private func activeClimbable(at pos: Vec2) -> ClimbablePiece? {
-        level.climbable(nearX: pos.x, y: pos.y, minYPad: 12.0, maxYPad: 16.0, reachX: 24.0)
+    private func climbableToGrabDown(at pos: Vec2, reachX: Double) -> (index: Int, piece: ClimbablePiece)? {
+        var best: (Int, ClimbablePiece)?
+        var bestDx = Double.infinity
+        for (i, c) in level.climbables.enumerated() {
+            let dx = abs(pos.x - c.centerX)
+            let effBottom = level.effectiveBottomY(for: c)
+            if dx <= reachX && pos.y >= c.climbTopY - 8.0 && pos.y <= effBottom - 4.0 && dx < bestDx {
+                best = (i, c)
+                bestDx = dx
+            }
+        }
+        return best
+    }
+
+    private func activeClimbable(at pos: Vec2) -> (index: Int, piece: ClimbablePiece)? {
+        if let idx = activeClimbableIndex, idx >= 0, idx < level.climbables.count {
+            let c = level.climbables[idx]
+            let effBottom = level.effectiveBottomY(for: c)
+            if abs(pos.x - c.centerX) <= 24.0 && pos.y >= (c.climbTopY - 12.0) && pos.y <= (effBottom + 16.0) {
+                return (idx, c)
+            }
+        }
+        return climbableIndexed(nearX: pos.x, y: pos.y, minYPad: 12.0, maxYPad: 16.0, reachX: 24.0)
     }
 
     private func sidewaysStepPlatform(from pos: Vec2, dir: Double, climbable c: ClimbablePiece) -> PlatformPiece? {
@@ -560,10 +606,17 @@ public final class FrakEngine {
     // MARK: - Yo-Yo Weapon
 
     private func updateYoYo(dt: Double, input: InputState) {
-        let handOrigin = Vec2(trogg.pos.x + trogg.facing.rawValue * 16, trogg.pos.y - 38)
+        if input.firePressed {
+            fireBufferTimer = 0.12
+        } else {
+            fireBufferTimer = max(0, fireBufferTimer - dt)
+        }
+
+        let handOrigin = Vec2(trogg.pos.x + trogg.facing.rawValue * 24, trogg.pos.y - 40)
 
         if !yoYo.isActive {
-            if input.firePressed && !trogg.onLadder {
+            if (input.firePressed || fireBufferTimer > 0) && !trogg.onLadder {
+                fireBufferTimer = 0
                 yoYo = YoYoState(
                     phase: .extending,
                     origin: handOrigin,
@@ -577,14 +630,15 @@ public final class FrakEngine {
             return
         }
 
-        yoYo.origin = Vec2(trogg.pos.x + yoYo.direction.rawValue * 16, trogg.pos.y - 38)
+        yoYo.origin = Vec2(trogg.pos.x + yoYo.direction.rawValue * 24, trogg.pos.y - 40)
 
         switch yoYo.phase {
         case .inactive:
             break
         case .extending:
             yoYo.extensionDistance += WorldConfig.yoYoSpeed * dt
-            if !input.fireHeld || yoYo.extensionDistance >= WorldConfig.yoYoMaxReach {
+            if (!input.fireHeld && yoYo.extensionDistance >= WorldConfig.yoYoMinReach) ||
+               yoYo.extensionDistance >= WorldConfig.yoYoMaxReach {
                 yoYo.extensionDistance = min(yoYo.extensionDistance, WorldConfig.yoYoMaxReach)
                 yoYo.phase = .retracting
             }
@@ -783,11 +837,14 @@ public final class FrakEngine {
         trogg = TroggState(pos: safePos)
         trogg.onGround = true
         trogg.onLadder = false
+        activeClimbableIndex = nil
         trogg.vel = .zero
         trogg.fallStartY = safePos.y
         trogg.invulnerableTimer = 2.0
         lastSafePos = safePos
         mustReleaseUpBeforeClimb = false
+        mustReleaseDownBeforeClimb = false
+        fireBufferTimer = 0
         yoYo.phase = .inactive
         hazards.removeAll()
         cameraX = min(max(0, trogg.pos.x - WorldConfig.viewportWidth * 0.5),
@@ -801,6 +858,9 @@ public final class FrakEngine {
         trogg = TroggState(pos: bp.startPos)
         lastSafePos = bp.startPos
         mustReleaseUpBeforeClimb = false
+        mustReleaseDownBeforeClimb = false
+        activeClimbableIndex = nil
+        fireBufferTimer = 0
         statues = bp.statues
         if resetPickups {
             pickups = bp.pickups
@@ -840,6 +900,10 @@ public final class FrakEngine {
         trogg.facing = facing
         trogg.onGround = onGround
         trogg.onLadder = onLadder
+        activeClimbableIndex = onLadder ? climbableIndexed(nearX: pos.x, y: pos.y, minYPad: 12.0, maxYPad: 16.0, reachX: 24.0)?.index : nil
+        mustReleaseUpBeforeClimb = false
+        mustReleaseDownBeforeClimb = false
+        fireBufferTimer = 0
         trogg.fallStartY = pos.y
         trogg.vel = .zero
         trogg.invulnerableTimer = 0

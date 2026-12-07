@@ -1,4 +1,4 @@
-# Frak! (macOS Native Edition) — v1.0
+# Frak! (macOS Native Edition) — v1.1
 
 A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software classic **Frak!**, built in Swift with **AppKit**, **Metal**, **AVAudioEngine**, **GameController**, and **CoreHaptics** — with zero external dependencies.
 
@@ -22,7 +22,8 @@ A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software 
 
 | Release | What | Files |
 |---|---|---|
-| **v1.0** | Current version (this code) | `Frak-v1.0-macOS-arm64.dmg`, `Frak-v1.0-macOS-arm64.zip` |
+| **v1.1** | Current version (this code) | `Frak-v1.1-macOS-arm64.dmg`, `Frak-v1.1-macOS-arm64.zip` |
+| **v1.0** | Initial release | `Frak-v1.0-macOS-arm64.dmg`, `Frak-v1.0-macOS-arm64.zip` |
 
 It is on the [Releases](../../releases) page. The app is ad hoc signed, not notarised: the first time, right-click **Frak.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
@@ -32,10 +33,11 @@ It is on the [Releases](../../releases) page. The app is ad hoc signed, not nota
 
 - **Exact 1984 Disk Levels & Authentic Movement**:
   - Authentic platform, ladder, rope, chain, enemy, pickup, and spawn coordinates decoded directly from `Disc006-Frak.ssd`.
-  - Smooth ladder/rope/chain auto-top-out without overshooting stacked climbs, safe cliffside respawn positioning, diagonal slide-off ledge falls, and velocity-aligned diving daggers.
-  - Resizable window with automatic aspect-preserving 1:1 play-area scaling and responsive HUD sidebars.
+  - Smooth ladder/rope/chain auto-top-out, direct-Up upper-ladder climbing, clean ladder descent without bottom glitches, safe cliffside respawn positioning, diagonal slide-off ledge falls, and velocity-aligned diving daggers.
+  - Commanding 94%-height playfield viewport scaling with responsive HUD/title layout, zero-drift analog controller thumbstick snap-stop, and 120Hz latched Square-button / quick-tap yo-yo throwing.
+  - Resizable window with automatic aspect-preserving 1:1 play-area scaling.
 - **Horizontal Hold-to-Extend Yo-Yo**:
-  - Press and hold **Space / X / Shift** (or gamepad fire) to shoot Trogg's yo-yo horizontally up to `280` units; release early to snap it back.
+  - Tap **Space / X / Shift** (or gamepad fire) for a crisp quick-flick throw, or hold to extend Trogg's yo-yo up to `260` units; release early to snap it back (rendered with an upright 3D throw pose and warm low-pass filtered audio).
   - Destroys towering **Scrubblies** (`150` pts), **Poglets** (`200` pts), and **Hooters** (`250` pts), and swats rising **Balloons** (`100` pts) & diagonally-diving **Daggers** (`125` pts) while the lights are on.
 - **Light Timer & Darkness Mechanic**:
   - Each stage starts with up to a `2:00` countdown timer. When time expires, **Lights Out!** plunges the sky into pitch blackness except for Trogg's lantern halo and glowing Keys/Bulbs — and yo-yos can no longer swat moving Balloons or Daggers. Collect **Light Bulbs** (`+32s`) to restore daylight.
@@ -90,7 +92,7 @@ open ~/Developer/Builds/Frak/Frak.app
 Make release packages (DMG, zip, checksums in `~/Developer/Builds/Frak/dist/`):
 
 ```zsh
-./package_release.sh 1.0
+./package_release.sh 1.1
 ```
 
 ## Project Structure

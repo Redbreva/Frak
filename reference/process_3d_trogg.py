@@ -189,18 +189,19 @@ def build_3d_trogg_sprites() -> dict[str, Image.Image]:
             target_head_x=WALK_CANVAS[0] * 0.5,
         )
 
-    # Throw Right + flipped Throw Left
+    # Throw Right + flipped Throw Left (upright posture at matching walk_scale height)
     throw_im = clean_cutout(Image.open(CUT_DIR / "troggThrowR.png"))
     tb = tight_bbox(throw_im)
     t_crop = throw_im.crop(tb)
-    t_scale = min((WALK_CANVAS[0] - 6) / t_crop.width, 268.0 / t_crop.height)
+    t_hx = head_x_median(throw_im) - tb[0]
+    t_scale = min(walk_scale, (WALK_CANVAS[0] - 8) / t_crop.width, (FOOT_BASELINE_Y - 4) / t_crop.height)
     out["troggThrowR"] = place_on_canvas(
         crop=t_crop,
         scale=t_scale,
         canvas_size=WALK_CANVAS,
         foot_y=FOOT_BASELINE_Y,
-        head_offset_x=0.0,
-        target_head_x=None,
+        head_offset_x=t_hx,
+        target_head_x=WALK_CANVAS[0] * 0.42,
     )
     out["troggThrowL"] = out["troggThrowR"].transpose(Image.FLIP_LEFT_RIGHT)
 

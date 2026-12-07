@@ -27,6 +27,8 @@ final class InputManager {
 
     private weak var controller: GCController?
     private var prevButtons: [String: Bool] = [:]
+    private var prevStickX: Float = 0
+    private var stickReturning = false
     private var haptics: CHHapticEngine?
     private var lastLight = SIMD3<Float>(-1, -1, -1)
 
@@ -102,6 +104,8 @@ final class InputManager {
         pressedThisFrame.removeAll()
         typedCharacters.removeAll()
         mouseLeftEdge = false
+        prevStickX = 0
+        stickReturning = false
     }
 
     func endFrame() {
@@ -112,10 +116,12 @@ final class InputManager {
 
     // MARK: - Gameplay & Menu Sampling
 
-    func sampleGameplay(engine: FrakEngine) -> InputState {
+    func sampleGameplay(engine: FrakEngine, dt: Double = 1.0 / 60.0) -> InputState {
         var inp = InputState()
-        inp.left = isHeld(K.left) || isHeld(K.a)
-        inp.right = isHeld(K.right) || isHeld(K.d)
+        let keyLeft = isHeld(K.left) || isHeld(K.a)
+        let keyRight = isHeld(K.right) || isHeld(K.d)
+        inp.left = keyLeft
+        inp.right = keyRight
         inp.up = isHeld(K.up) || isHeld(K.w)
         inp.down = isHeld(K.down) || isHeld(K.s)
         inp.jumpHeld = isHeld(K.z) || isHeld(K.up) || isHeld(K.w)
@@ -130,9 +136,37 @@ final class InputManager {
                 return now && !was
             }
             var used = false
+            let dpadLeft = pad.dpad.left.isPressed
+            let dpadRight = pad.dpad.right.isPressed
+            if dpadLeft  { inp.left = true; used = true }
+            if dpadRight { inp.right = true; used = true }
+
+            let digitalX: Double = ((keyLeft || dpadLeft) ? -1.0 : 0.0) + ((keyRight || dpadRight) ? 1.0 : 0.0)
+
             let lx = pad.leftThumbstick.xAxis.value, ly = pad.leftThumbstick.yAxis.value
-            if lx < -0.25 || pad.dpad.left.isPressed  { inp.left = true; used = true }
-            if lx >  0.25 || pad.dpad.right.isPressed { inp.right = true; used = true }
+            let absX = abs(lx), prevAbs = abs(prevStickX)
+            let returnRate = (prevAbs - absX) / max(0.004, Float(dt))
+            if absX < 0.36 || (lx * prevStickX < 0) {
+                stickReturning = false
+            } else if absX < 0.88 && returnRate > 2.2 {
+                stickReturning = true
+            } else if stickReturning && absX > prevAbs + 0.04 && absX >= 0.40 {
+                stickReturning = false
+            }
+            prevStickX = lx
+
+            if digitalX != 0 {
+                inp.moveX = digitalX
+            } else if !stickReturning && absX >= 0.36 {
+                let t = min(Float(1.0), (absX - 0.36) / (0.92 - 0.36))
+                let mag = 0.36 + 0.64 * (t * t)
+                inp.moveX = Double(lx < 0 ? -mag : mag)
+                if lx < 0 { inp.left = true } else { inp.right = true }
+                used = true
+            } else {
+                inp.moveX = 0.0
+            }
+
             if ly >  0.40 || pad.dpad.up.isPressed    { inp.up = true; used = true }
             if ly < -0.40 || pad.dpad.down.isPressed  { inp.down = true; used = true }
 
@@ -140,11 +174,19 @@ final class InputManager {
             if jumpNow { inp.jumpHeld = true; used = true }
             if edge("gp_jump", jumpNow) { inp.jumpPressed = true; used = true }
 
-            let fireNow = pad.buttonX.isPressed || pad.buttonB.isPressed || pad.rightShoulder.isPressed || pad.rightTrigger.value > 0.35
-            if fireNow { inp.fireHeld = true; used = true }
-            if edge("gp_fire", fireNow) { inp.firePressed = true; used = true }
+            let fireX = pad.buttonX.isPressed
+            let fireB = pad.buttonB.isPressed
+            let fireR1 = pad.rightShoulder.isPressed
+            let fireR2 = pad.rightTrigger.value > 0.30
+            if fireX || fireB || fireR1 || fireR2 { inp.fireHeld = true; used = true }
+            if edge("gp_fire_x", fireX) || edge("gp_fire_b", fireB) || edge("gp_fire_r1", fireR1) || edge("gp_fire_r2", fireR2) {
+                inp.firePressed = true
+                used = true
+            }
 
             if used { lastDevice = controller.map(Self.kind(of:)) ?? .gamepad }
+        } else {
+            inp.moveX = ((keyLeft ? -1.0 : 0.0) + (keyRight ? 1.0 : 0.0))
         }
         return inp
     }

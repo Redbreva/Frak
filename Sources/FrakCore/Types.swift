@@ -30,7 +30,8 @@ public enum WorldConfig {
     public static let viewportWidth: Double = 640.0                 // 320 BBC px * 2
     public static let viewportHeight: Double = 512.0
 
-    public static let walkSpeed: Double = 185.0
+    public static let walkSpeed: Double = 158.0
+    public static let jumpMoveSpeedX: Double = 185.0
     public static let climbSpeed: Double = 150.0
     public static let slideFallSpeedX: Double = 120.0
     public static let jumpVelocityY: Double = -360.0
@@ -42,6 +43,7 @@ public enum WorldConfig {
     public static let troggHeight: Double = 68.0
 
     public static let yoYoSpeed: Double = 620.0
+    public static let yoYoMinReach: Double = 78.0
     public static let yoYoMaxReach: Double = 260.0
     public static let lightBulbBonusSeconds: Double = 32.0
     public static let extraLifeInterval: Int = 10_000
@@ -121,6 +123,19 @@ public struct LevelBlueprint: Sendable {
         self.pickups = pickups
     }
 
+    public func effectiveBottomY(for climbable: ClimbablePiece, maxReachGap: Double = 62.0) -> Double {
+        var bestTop: Double?
+        for p in platforms {
+            if (climbable.centerX + 12.0) >= p.minX && (climbable.centerX - 12.0) <= p.maxX &&
+               p.topY >= climbable.bottomY - 6.0 && p.topY <= climbable.bottomY + maxReachGap {
+                if bestTop == nil || p.topY < bestTop! {
+                    bestTop = p.topY
+                }
+            }
+        }
+        return bestTop ?? climbable.bottomY
+    }
+
     public func supportingPlatform(x: Double, y: Double, tol: Double = 6.0, footHalf: Double = 9.0) -> PlatformPiece? {
         var best: PlatformPiece?
         var bestDy = Double.infinity
@@ -139,7 +154,8 @@ public struct LevelBlueprint: Sendable {
         var bestDx = Double.infinity
         for c in climbables {
             let dx = abs(x - c.centerX)
-            if dx <= reachX && y >= (c.climbTopY - minYPad) && y <= (c.bottomY + maxYPad) && dx < bestDx {
+            let effBottom = effectiveBottomY(for: c)
+            if dx <= reachX && y >= (c.climbTopY - minYPad) && y <= (effBottom + maxYPad) && dx < bestDx {
                 best = c
                 bestDx = dx
             }
@@ -370,13 +386,16 @@ public struct InputState: Equatable, Sendable {
     public var jumpHeld: Bool = false
     public var firePressed: Bool = false
     public var fireHeld: Bool = false
+    public var moveX: Double? = nil
 
     public init(
         left: Bool = false, right: Bool = false, up: Bool = false, down: Bool = false,
-        jumpPressed: Bool = false, jumpHeld: Bool = false, firePressed: Bool = false, fireHeld: Bool = false
+        jumpPressed: Bool = false, jumpHeld: Bool = false, firePressed: Bool = false, fireHeld: Bool = false,
+        moveX: Double? = nil
     ) {
         self.left = left; self.right = right; self.up = up; self.down = down
         self.jumpPressed = jumpPressed; self.jumpHeld = jumpHeld; self.firePressed = firePressed; self.fireHeld = fireHeld
+        self.moveX = moveX
     }
 }
 

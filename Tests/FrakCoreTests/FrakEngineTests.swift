@@ -100,21 +100,94 @@ final class FrakEngineTests: XCTestCase {
         XCTAssertTrue(engine.trogg.onGround)
         XCTAssertGreaterThan(engine.trogg.pos.x, toppedX + 25.0)
 
-        // Jumping up from x=84, y=262 while holding Up catches the high dangling ladder cleanly
-        engine.setTestState(pos: Vec2(84.0, 262.0))
+        // Jumping up from x=1348, y=418 while holding Up catches the genuinely high dangling ladder (gap=74u)
+        engine.setTestState(pos: Vec2(1348.0, 418.0))
         engine.update(dt: 1.0 / 60.0, input: InputState(up: true, jumpPressed: true, jumpHeld: true))
         for _ in 0..<30 {
             engine.update(dt: 1.0 / 60.0, input: InputState(up: true, jumpHeld: true))
             if engine.trogg.onLadder { break }
         }
-        XCTAssertTrue(engine.trogg.onLadder, "Jumping up into overhead dangling ladder while holding Up should grab it")
-        XCTAssertLessThanOrEqual(engine.trogg.pos.y, 222.0)
+        XCTAssertTrue(engine.trogg.onLadder, "Jumping up into genuinely high dangling ladder while holding Up should grab it")
+        XCTAssertLessThanOrEqual(engine.trogg.pos.y, 346.0)
 
         // Jump test on wide deck [72..232, topY=262]
         engine.setTestState(pos: Vec2(140.0, 262.0))
         engine.update(dt: 1.0 / 60.0, input: InputState(jumpPressed: true, jumpHeld: true))
         XCTAssertFalse(engine.trogg.onGround)
         XCTAssertLessThan(engine.trogg.vel.y, 0)
+    }
+
+    func testLevel1UpperLadderClimbsWithUpAndDescendsCleanlyWithoutGlitch() {
+        let engine = FrakEngine(highScoreStore: HighScoreStore(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("frak-t-upper.json")))
+        engine.jumpToStage(1, playingImmediately: true)
+
+        // Upper ladder at cx=84 has bottomY=220 and platform [72..232, topY=262] below (gap=42u).
+        // Pressing Up alone (no jump) must grab the upper ladder without teleporting and climb smoothly to topY=136.
+        engine.setTestState(pos: Vec2(84.0, 262.0))
+        engine.update(dt: 1.0 / 60.0, input: InputState(up: true))
+        XCTAssertTrue(engine.trogg.onLadder, "Simple Up should grab Level 1 upper ladder without needing a jump")
+        XCTAssertEqual(engine.trogg.pos.y, 262.0, accuracy: 0.5, "Grabbing upper ladder should not teleport Trogg upward")
+        engine.update(dt: 1.0 / 60.0, input: InputState(up: true))
+        XCTAssertEqual(engine.trogg.pos.y, 262.0 - WorldConfig.climbSpeed / 60.0, accuracy: 0.5, "Next frame should climb smoothly upward")
+
+        for _ in 0..<120 {
+            engine.update(dt: 1.0 / 60.0, input: InputState(up: true))
+            if !engine.trogg.onLadder && engine.trogg.onGround && engine.trogg.pos.y < 150 {
+                break
+            }
+        }
+        XCTAssertFalse(engine.trogg.onLadder)
+        XCTAssertTrue(engine.trogg.onGround)
+        XCTAssertEqual(engine.trogg.pos.y, 136.0, accuracy: 0.5)
+
+        // Release Up briefly, then hold Down continuously to climb down the upper ladder to y=262.
+        engine.update(dt: 1.0 / 60.0, input: InputState())
+        var landedCount = 0
+        for _ in 0..<180 {
+            engine.update(dt: 1.0 / 60.0, input: InputState(down: true))
+            if !engine.trogg.onLadder && engine.trogg.onGround && abs(engine.trogg.pos.y - 262.0) < 0.5 {
+                landedCount += 1
+            }
+        }
+        XCTAssertGreaterThanOrEqual(landedCount, 30, "Climbing down upper ladder while holding Down must land smoothly on y=262 and stay grounded")
+        XCTAssertFalse(engine.trogg.onLadder, "Holding Down after reaching bottom must not immediately fall/re-grab lower ladder")
+        XCTAssertTrue(engine.trogg.onGround)
+        XCTAssertEqual(engine.trogg.pos.y, 262.0, accuracy: 0.5)
+    }
+
+    func testDanglingLadderDescentDropsCleanlyWithoutRegrabGlitch() {
+        let engine = FrakEngine(highScoreStore: HighScoreStore(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("frak-t-dangle.json")))
+        engine.jumpToStage(1, playingImmediately: true)
+
+        // Level 1 cx=1348 upper-mid ladder: top=260, bottom=344, floor=418 (gap=74u > 62u maxReachGap -> dangling)
+        engine.setTestState(pos: Vec2(1348.0, 260.0))
+        var detachedAtLeastOnce = false
+        var regrabbedInMidAir = false
+        for _ in 0..<150 {
+            engine.update(dt: 1.0 / 60.0, input: InputState(down: true))
+            if !engine.trogg.onLadder && !engine.trogg.onGround {
+                detachedAtLeastOnce = true
+            } else if detachedAtLeastOnce && engine.trogg.onLadder {
+                regrabbedInMidAir = true
+            }
+            if engine.trogg.onGround && abs(engine.trogg.pos.y - 418.0) < 0.5 {
+                break
+            }
+        }
+        XCTAssertTrue(detachedAtLeastOnce, "Climbing down dangling ladder should detach at bottomY")
+        XCTAssertFalse(regrabbedInMidAir, "Holding Down after dropping off dangling ladder must never oscillate/re-grab in mid-air")
+        XCTAssertTrue(engine.trogg.onGround)
+        XCTAssertEqual(engine.trogg.pos.y, 418.0, accuracy: 0.5)
+    }
+
+    func testLevel3StartChainClimbsWithSimpleUp() {
+        let engine = FrakEngine(highScoreStore: HighScoreStore(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("frak-t-l3chain.json")))
+        engine.jumpToStage(3, playingImmediately: true)
+
+        // Level 3 start platform topY=396, chain at cx=56 bottomY=340 (gap=56u <= 62u)
+        engine.setTestState(pos: Vec2(56.0, 396.0))
+        engine.update(dt: 1.0 / 60.0, input: InputState(up: true))
+        XCTAssertTrue(engine.trogg.onLadder, "Simple Up should climb Level 3 start chain cleanly")
     }
 
     func testRespawnAfterWalkingOffLedgeLandsSafelyAndDoesNotReFall() {
@@ -327,5 +400,74 @@ final class FrakEngineTests: XCTestCase {
         XCTAssertEqual(engine.lives, 3)
         XCTAssertEqual(engine.score, 0)
         XCTAssertEqual(engine.stageNumber, 1)
+    }
+
+    func testQuickTapFireExtendsYoYoToMinimumReach() {
+        let engine = FrakEngine(highScoreStore: HighScoreStore(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("frak-t-tap.json")))
+        engine.jumpToStage(1, playingImmediately: true)
+        engine.setTestState(pos: Vec2(100.0, 262.0), facing: .right)
+
+        // Single tap: firePressed on frame 1, then released (fireHeld = false)
+        engine.update(dt: 1.0 / 60.0, input: InputState(firePressed: true, fireHeld: false))
+        XCTAssertTrue(engine.yoYo.isActive)
+
+        var maxDist = engine.yoYo.extensionDistance
+        for _ in 0..<20 {
+            engine.update(dt: 1.0 / 60.0, input: InputState())
+            maxDist = max(maxDist, engine.yoYo.extensionDistance)
+            if !engine.yoYo.isActive { break }
+        }
+        XCTAssertGreaterThanOrEqual(maxDist, WorldConfig.yoYoMinReach, "Quick Square/fire tap must reach yoYoMinReach before retracting")
+    }
+
+    func testFireInputBufferTriggersImmediatelyWhenRetractFinishes() {
+        let engine = FrakEngine(highScoreStore: HighScoreStore(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("frak-t-buf.json")))
+        engine.jumpToStage(1, playingImmediately: true)
+        engine.setTestState(pos: Vec2(100.0, 262.0), facing: .right)
+
+        // Launch first quick yo-yo
+        engine.update(dt: 1.0 / 60.0, input: InputState(firePressed: true, fireHeld: false))
+        // Step until retracting and almost finished (~3 frames left)
+        for _ in 0..<18 {
+            engine.update(dt: 1.0 / 60.0, input: InputState())
+            if engine.yoYo.phase == .retracting && engine.yoYo.extensionDistance <= 35.0 { break }
+        }
+        XCTAssertEqual(engine.yoYo.phase, .retracting)
+
+        // Press fire slightly early while yo-yo finishes retracting
+        engine.update(dt: 1.0 / 60.0, input: InputState(firePressed: true, fireHeld: false))
+        var relaunched = false
+        for _ in 0..<8 {
+            engine.update(dt: 1.0 / 60.0, input: InputState())
+            if engine.yoYo.phase == .extending {
+                relaunched = true
+                break
+            }
+        }
+        XCTAssertTrue(relaunched, "Buffered fire press right before retraction finishes should launch the next yo-yo immediately")
+    }
+
+    func testHorizontalMovementStopsImmediatelyOnReleaseAndSupportsAnalogPrecision() {
+        let engine = FrakEngine(highScoreStore: HighScoreStore(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("frak-t-move.json")))
+        engine.jumpToStage(1, playingImmediately: true)
+        // Wide deck [72..232, topY=262]
+        engine.setTestState(pos: Vec2(120.0, 262.0), facing: .right)
+
+        // Walk right for several frames, then release movement input completely
+        for _ in 0..<6 {
+            engine.update(dt: 1.0 / 60.0, input: InputState(right: true))
+        }
+        let stoppedX = engine.trogg.pos.x
+        for _ in 0..<10 {
+            engine.update(dt: 1.0 / 60.0, input: InputState())
+        }
+        XCTAssertEqual(engine.trogg.pos.x, stoppedX, accuracy: 0.0001, "Releasing horizontal movement must stop Trogg with zero drift")
+        XCTAssertEqual(engine.trogg.vel.x, 0.0, accuracy: 0.0001)
+
+        // Analog gentle tilt (moveX: 0.4) moves at 40% of walkSpeed
+        let dt = 1.0 / 60.0
+        engine.update(dt: dt, input: InputState(right: true, moveX: 0.4))
+        let expectedDelta = WorldConfig.walkSpeed * 0.4 * dt
+        XCTAssertEqual(engine.trogg.pos.x - stoppedX, expectedDelta, accuracy: 0.01)
     }
 }

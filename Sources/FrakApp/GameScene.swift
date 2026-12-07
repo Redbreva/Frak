@@ -31,6 +31,8 @@ final class GameScene {
     private let fixedStep = 1.0 / 60.0
     private var lightAmbient: Float = 1.0
     private var lastWasLightsOut = false
+    private var latchedJumpPressed = false
+    private var latchedFirePressed = false
 
     private var lastPhaseKey = ""
     private var banner: Banner?
@@ -80,10 +82,15 @@ final class GameScene {
     private var arenaRect: CGRect {
         let W = max(1, Float(viewPoints.width)), H = max(1, Float(viewPoints.height))
         let aspect = Float(WorldConfig.viewportWidth / WorldConfig.viewportHeight)
-        let ah = max(64, min(H * 0.916, H - 56))
-        let aw = max(64, min(W * 0.64, ah * aspect))
+        let minSide = max(110, min(172, W * 0.115))
+        let bottomMargin: Float = 26
+        let topMargin: Float = 14
+        let maxH = max(64, min(H * 0.94, H - bottomMargin - topMargin))
+        let maxW = max(64, W - minSide * 2)
+        let aw = min(maxW, maxH * aspect)
         let finalH = aw / aspect
-        return CGRect(x: CGFloat((W - aw) * 0.5), y: CGFloat((H - finalH) * 0.5),
+        let y = max(bottomMargin, (H - finalH) * 0.5 + (bottomMargin - topMargin) * 0.5)
+        return CGRect(x: CGFloat((W - aw) * 0.5), y: CGFloat(y),
                       width: CGFloat(aw), height: CGFloat(finalH))
     }
 
@@ -97,6 +104,8 @@ final class GameScene {
         lastScore = 0
         lastLives = 3
         overlay = .none
+        latchedJumpPressed = false
+        latchedFirePressed = false
         engine.startNewGame()
         lastPhaseKey = ""
         watchPhase()
@@ -115,6 +124,8 @@ final class GameScene {
                 engine.togglePause()
                 overlay = .paused
                 menuIndex = 0
+                latchedJumpPressed = false
+                latchedFirePressed = false
             } else {
                 engine.togglePause()
                 overlay = .none
@@ -127,6 +138,8 @@ final class GameScene {
     func returnToTitle() {
         overlay = .none
         menuIndex = 0
+        latchedJumpPressed = false
+        latchedFirePressed = false
         effects.reset()
         lightAmbient = 1.0
         engine.returnToTitle()
@@ -273,16 +286,25 @@ final class GameScene {
             pauseIfPlaying()
             return
         }
-        let inp = input.sampleGameplay(engine: engine)
+        var inp = input.sampleGameplay(engine: engine, dt: dt)
+        if inp.jumpPressed { latchedJumpPressed = true }
+        if inp.firePressed { latchedFirePressed = true }
+        inp.jumpPressed = latchedJumpPressed
+        inp.firePressed = latchedFirePressed
         stepEngine(dt, input: inp)
     }
 
     private func stepEngine(_ dt: Double, input: InputState) {
         accumulator += dt
         var steps = 0
+        var stepInput = input
         while accumulator >= fixedStep && steps < 8 {
             let wasGrounded = engine.trogg.onGround
-            engine.update(dt: fixedStep, input: input)
+            engine.update(dt: fixedStep, input: stepInput)
+            stepInput.jumpPressed = false
+            stepInput.firePressed = false
+            latchedJumpPressed = false
+            latchedFirePressed = false
             if !wasGrounded && engine.trogg.onGround && !isTitle {
                 effects.dustPuff(at: w(engine.trogg.pos), color: color(0.9, 0.78, 0.45, 0.55))
             }
@@ -643,7 +665,9 @@ final class GameScene {
             let f = Int(engine.trogg.climbCycle * 3.5) % 2
             spriteName = pfx + "troggClimb\(f)"
             troggW = 44
-        case .jumping, .falling, .throwing, .dying:
+        case .jumping, .falling:
+            spriteName = isMicro ? (pfx + "troggThrow\(dirChar)") : "troggWalk\(dirChar)2"
+        case .throwing, .dying:
             spriteName = pfx + "troggThrow\(dirChar)"
         }
         if !isMicro && engine.isLightsOut {
@@ -664,20 +688,22 @@ final class GameScene {
     private func drawHUD(into h: inout SpriteBatch, W: Float, H: Float) {
         let s = max(0.45, min(1.4, min(W / 1440, H / 900)))
         let a = arenaRect
+        let sideW = Float(a.minX)
+        let sideS = max(0.52, min(s, sideW / 182.0))
         let leftX = Float(a.minX) / 2, rightX = (Float(a.maxX) + W) / 2
         let pal = engine.palette
         let label = color(0.76, 0.82, 0.92)
         let bright = color(0.98, 0.98, 0.96)
 
         // LEFT PANEL: Score, High Score, Light Timer Bar, Keys & Loop Twist
-        h.text("SCORE", x: leftX, y: H - 72 * s, size: 15.5 * s, style: .body, align: .center, color: label, tracking: 2.5 * s)
-        h.glowText(String(format: "%06d", engine.score), x: leftX, y: H - 108 * s, size: 30 * s, style: .mono, color: bright, glowStrength: 0.35)
+        h.text("SCORE", x: leftX, y: H - 72 * s, size: 15.5 * sideS, style: .body, align: .center, color: label, tracking: 2.5 * sideS)
+        h.glowText(String(format: "%06d", engine.score), x: leftX, y: H - 108 * s, size: 28 * sideS, style: .mono, color: bright, glowStrength: 0.35)
 
-        h.text("HIGH SCORE", x: leftX, y: H - 166 * s, size: 15.5 * s, style: .body, align: .center, color: pal.hudAccent.tint, tracking: 2.5 * s)
-        h.glowText(String(format: "%06d", engine.highScore), x: leftX, y: H - 198 * s, size: 24 * s, style: .mono, color: bright * 0.9, glowStrength: 0.2)
+        h.text("HIGH SCORE", x: leftX, y: H - 166 * s, size: 15.5 * sideS, style: .body, align: .center, color: pal.hudAccent.tint, tracking: 2.5 * sideS)
+        h.glowText(String(format: "%06d", engine.highScore), x: leftX, y: H - 198 * s, size: 22 * sideS, style: .mono, color: bright * 0.9, glowStrength: 0.2)
 
-        h.text("LIGHT TIMER", x: leftX, y: H - 262 * s, size: 15 * s, style: .body, align: .center, color: label, tracking: 2 * s)
-        let barW = min(Float(a.minX) * 0.72, 190 * s), barH: Float = 16 * s
+        h.text("LIGHT TIMER", x: leftX, y: H - 262 * s, size: 15 * sideS, style: .body, align: .center, color: label, tracking: 2 * sideS)
+        let barW = min(sideW * 0.78, 172 * sideS), barH: Float = 15 * sideS
         let barX = leftX - barW / 2, barY = H - 292 * s
         h.rect(x: barX, y: barY, w: barW, h: barH, color: RGBA(0.08, 0.10, 0.16, 0.9))
         let frac = Float(max(0, min(1, engine.lightTimer / max(1, engine.maxLightTimer))))
@@ -687,49 +713,53 @@ final class GameScene {
         }
         let secs = Int(ceil(engine.lightTimer))
         let lightLabel = engine.isLightsOut ? "LIGHTS OUT!" : String(format: "%d:%02d", secs / 60, secs % 60)
-        h.text(lightLabel, x: leftX, y: barY - 22 * s, size: 15 * s, style: .mono, align: .center,
+        h.text(lightLabel, x: leftX, y: barY - 22 * s, size: 14.5 * sideS, style: .mono, align: .center,
                color: engine.isLightsOut ? color(0.7, 0.75, 1.0) : bright * 0.9)
 
-        h.text("KEYS", x: leftX, y: H - 368 * s, size: 14 * s, style: .body, align: .center, color: label, tracking: 2.5 * s)
-        let keySpacing: Float = engine.keysTotal >= 4 ? 36 * s : 44 * s
+        h.text("KEYS", x: leftX, y: H - 368 * s, size: 14 * sideS, style: .body, align: .center, color: label, tracking: 2.5 * sideS)
+        let maxKeySpan = max(18, sideW - 20)
+        let keySpacing: Float = min(engine.keysTotal >= 4 ? 34 * sideS : 42 * sideS, maxKeySpan / max(1, Float(engine.keysTotal)))
+        let keyW = min(34 * sideS, keySpacing * 0.88), keyH = keyW * (16.0 / 34.0)
         for i in 0..<engine.keysTotal {
             let kx = leftX + (Float(i) - Float(engine.keysTotal - 1) * 0.5) * keySpacing
             let ky = H - 404 * s
             let got = i < engine.keysCollected
             if got {
-                h.sprite("keyGlow", x: kx, y: ky, w: 42 * s, h: 30 * s, color: glow(color(1, 0.86, 0.25), 0.75))
+                h.sprite("keyGlow", x: kx, y: ky, w: keyW * 1.24, h: keyH * 1.85, color: glow(color(1, 0.86, 0.25), 0.75))
             }
-            h.sprite("key", x: kx, y: ky, w: 34 * s, h: 16 * s, color: got ? RGBA(1, 1, 1, 1) : RGBA(0.28, 0.30, 0.36, 0.45))
+            h.sprite("key", x: kx, y: ky, w: keyW, h: keyH, color: got ? RGBA(1, 1, 1, 1) : RGBA(0.28, 0.30, 0.36, 0.45))
         }
 
-        h.text("LOOP MODE", x: leftX, y: H - 472 * s, size: 13 * s, style: .body, align: .center, color: label, tracking: 2 * s)
-        h.glowText(engine.loopTwist.label, x: leftX, y: H - 498 * s, size: 16 * s, style: .display,
+        h.text("LOOP MODE", x: leftX, y: H - 472 * s, size: 13 * sideS, style: .body, align: .center, color: label, tracking: 2 * sideS)
+        h.glowText(engine.loopTwist.label, x: leftX, y: H - 498 * s, size: 15.5 * sideS, style: .display,
                    color: engine.loopTwist == .normal ? pal.trimAccent.tint : color(1, 0.42, 0.78), glowStrength: 0.4)
 
         // Secret BBC Micro Score Code phrase at bottom left
-        h.text("SECRET PHRASE", x: leftX, y: 120 * s, size: 12 * s, style: .body, align: .center, color: pal.hudAccent.tint, tracking: 2 * s)
+        h.text("SECRET PHRASE", x: leftX, y: 120 * s, size: 12 * sideS, style: .body, align: .center, color: pal.hudAccent.tint, tracking: 1.5 * sideS)
         let words = engine.secretPhrase.split(separator: " ")
         let line1 = words.prefix(3).joined(separator: " ")
         let line2 = words.dropFirst(3).joined(separator: " ")
-        h.text(line1, x: leftX, y: 94 * s, size: 13 * s, style: .mono, align: .center, color: bright * 0.88)
-        h.text(line2, x: leftX, y: 72 * s, size: 13 * s, style: .mono, align: .center, color: bright * 0.88)
+        h.text(line1, x: leftX, y: 94 * s, size: 12.5 * sideS, style: .mono, align: .center, color: bright * 0.88)
+        h.text(line2, x: leftX, y: 72 * s, size: 12.5 * sideS, style: .mono, align: .center, color: bright * 0.88)
 
         // RIGHT PANEL: Stage, Lives (Trogg Head Icons), and Controls
-        h.text("STAGE", x: rightX, y: H - 72 * s, size: 15.5 * s, style: .body, align: .center, color: label, tracking: 2.5 * s)
-        h.glowText("\(engine.stageNumber)", x: rightX, y: H - 114 * s, size: 42 * s, style: .display, color: pal.hudAccent.tint, glowStrength: 0.55)
-        h.text(engine.level.theme.title, x: rightX, y: H - 142 * s, size: 14 * s, style: .body, align: .center, color: pal.trimAccent.tint, tracking: 1.5 * s)
+        h.text("STAGE", x: rightX, y: H - 72 * s, size: 15.5 * sideS, style: .body, align: .center, color: label, tracking: 2.5 * sideS)
+        h.glowText("\(engine.stageNumber)", x: rightX, y: H - 114 * s, size: 40 * sideS, style: .display, color: pal.hudAccent.tint, glowStrength: 0.55)
+        h.text(engine.level.theme.title, x: rightX, y: H - 142 * s, size: 13.5 * sideS, style: .body, align: .center, color: pal.trimAccent.tint, tracking: 1.5 * sideS)
 
-        h.text("TROGG LIVES", x: rightX, y: H - 204 * s, size: 15 * s, style: .body, align: .center, color: label, tracking: 2 * s)
+        h.text("TROGG LIVES", x: rightX, y: H - 204 * s, size: 15 * sideS, style: .body, align: .center, color: label, tracking: 2 * sideS)
         let showLives = min(engine.lives, 5)
         let headKey = displayMode == .micro ? "bbc_troggHead" : "troggHead"
+        let lifeStep = min(32 * sideS, max(16, sideW - 18) / max(1, Float(showLives)))
+        let headSz = min(30 * sideS, lifeStep * 0.92)
         for i in 0..<showLives {
-            let lx = rightX + (Float(i) - Float(showLives - 1) * 0.5) * 34 * s
-            h.sprite(headKey, x: lx, y: H - 242 * s, w: 30 * s, h: 30 * s)
+            let lx = rightX + (Float(i) - Float(showLives - 1) * 0.5) * lifeStep
+            h.sprite(headKey, x: lx, y: H - 242 * s, w: headSz, h: headSz)
         }
 
-        drawControls(into: &h, x: rightX, y: 240 * s, s: s)
+        drawControls(into: &h, x: rightX, y: 276 * s, s: sideS)
 
-        h.text("M mute   G \(displayMode.title.lowercased())   F full screen   Esc pause", x: W / 2, y: 12 * s,
+        h.text("M mute   G \(displayMode.title.lowercased())   F full screen   Esc pause", x: W / 2, y: 10 * s,
                size: 13 * s, style: .body, align: .center, color: color(0.62, 0.68, 0.78), tracking: 1 * s)
 
         if let bn = banner { drawBanner(bn, into: &h, W: W, H: H, s: s) }
@@ -777,23 +807,30 @@ final class GameScene {
     }
 
     private func drawTitle(into h: inout SpriteBatch, W: Float, H: Float) {
-        let s = max(0.60, min(1.4, H / 900))
+        let s = max(0.55, min(1.4, min(W / 1440, H / 900)))
         let a = arenaRect
+        let aMidY = Float(a.midY), aMaxY = Float(a.maxY), aH = Float(a.height)
+        let ts = max(0.55, min(s, aH / 760.0))
+        let sideW = Float(a.minX)
+        let sideS = max(0.52, min(s, sideW / 182.0))
         h.rect(x: Float(a.minX), y: Float(a.minY), w: Float(a.width), h: Float(a.height), color: RGBA(0, 0, 0, 0.45))
 
-        let logoW = min(Float(a.width) * 0.86, 740 * s), logoH = logoW * 280 / 1024
-        let ly = H * 0.76
+        let logoW = min(Float(a.width) * 0.86, 740 * ts), logoH = logoW * 280 / 1024
+        let ly = aMaxY - aH * 0.16
         h.sprite("dot", x: W / 2, y: ly, w: logoW * 1.25, h: logoH * 1.45, color: glow(color(1.0, 0.65, 0.15), 0.26))
         h.sprite("logo", x: W / 2, y: ly, w: logoW, h: logoH)
-        h.rect(x: W / 2 - 255 * s, y: ly - logoH * 0.56 - 10 * s, w: 510 * s, h: 32 * s, color: RGBA(0.02, 0.04, 0.09, 0.86))
-        h.text("TROGG & HIS TRUSTY YO-YO  ·  COLLECT ALL KEYS!", x: W / 2, y: ly - logoH * 0.56, size: 15 * s,
-               style: .body, align: .center, color: color(1, 0.92, 0.48), tracking: 4 * s)
-        h.rect(x: W / 2 - 220 * s, y: H * 0.51 - 160 * s, w: 440 * s, h: 205 * s, color: RGBA(0.02, 0.04, 0.09, 0.88))
-        drawMenuItems(titleItems(), into: &h, W: W, topY: H * 0.51, s: s)
+        let subW = min(Float(a.width) * 0.90, 510 * ts)
+        h.rect(x: W / 2 - subW * 0.5, y: ly - logoH * 0.56 - 10 * ts, w: subW, h: 32 * ts, color: RGBA(0.02, 0.04, 0.09, 0.86))
+        h.text("TROGG & HIS TRUSTY YO-YO  ·  COLLECT ALL KEYS!", x: W / 2, y: ly - logoH * 0.56, size: 15 * ts,
+               style: .body, align: .center, color: color(1, 0.92, 0.48), tracking: 3.5 * ts)
+        let menuTop = aMidY + aH * 0.04
+        let panelW = min(Float(a.width) * 0.72, 440 * ts)
+        h.rect(x: W / 2 - panelW * 0.5, y: menuTop - 160 * ts, w: panelW, h: 205 * ts, color: RGBA(0.02, 0.04, 0.09, 0.88))
+        drawMenuItems(titleItems(), into: &h, W: W, topY: menuTop, s: ts)
 
         // Left panel: Cast & Collectibles Guide
         let leftX = Float(a.minX) / 2, rightX = (Float(a.maxX) + W) / 2
-        h.text("CAST & POINTS", x: leftX, y: H * 0.78, size: 15 * s, style: .display, align: .center, color: color(0.45, 0.95, 1.0), tracking: 3 * s)
+        h.text("CAST & POINTS", x: leftX, y: H * 0.78, size: 14.5 * sideS, style: .display, align: .center, color: color(0.45, 0.95, 1.0), tracking: 2.5 * sideS)
         let rows: [(String, String)] = [
             ("scrubbly", "Scrubbly   150"),
             ("poglet", "Poglet   200"),
@@ -803,35 +840,38 @@ final class GameScene {
             ("key", "Key (Goal)   500"),
             ("lightBulb", "Bulb   +28s Light")
         ]
+        let iconOff = min(74 * sideS, sideW * 0.36)
+        let textOff = min(48 * sideS, sideW * 0.21)
         for (i, r) in rows.enumerated() {
             let y = H * 0.78 - 44 * s - Float(i) * 44 * s
-            let iw: Float = r.0 == "key" ? 36 * s : 28 * s
-            let ih: Float = r.0 == "key" ? 17 * s : 28 * s
-            h.sprite(r.0, x: leftX - 74 * s, y: y + 6 * s, w: iw, h: ih)
-            h.text(r.1, x: leftX - 48 * s, y: y, size: 14 * s, style: .body, color: color(0.94, 0.96, 1.0))
+            let iw: Float = r.0 == "key" ? 32 * sideS : 25 * sideS
+            let ih: Float = r.0 == "key" ? 15 * sideS : 25 * sideS
+            h.sprite(r.0, x: leftX - iconOff, y: y + 5 * sideS, w: iw, h: ih)
+            h.text(r.1, x: leftX - textOff, y: y, size: 13.5 * sideS, style: .body, color: color(0.94, 0.96, 1.0))
         }
-        h.text("Step off ledges = diagonal fall!", x: leftX, y: 92 * s, size: 13 * s, style: .body, align: .center, color: color(1, 0.75, 0.45))
-        h.text("Long falls are fatal (FRAK!)", x: leftX, y: 70 * s, size: 13 * s, style: .body, align: .center, color: color(1, 0.48, 0.45))
+        h.text("Step off ledges = diagonal fall!", x: leftX, y: 92 * s, size: 12 * sideS, style: .body, align: .center, color: color(1, 0.75, 0.45))
+        h.text("Long falls are fatal (FRAK!)", x: leftX, y: 70 * s, size: 12 * sideS, style: .body, align: .center, color: color(1, 0.48, 0.45))
 
         // Right panel: Alternates between Controls & High Scores + Secret Phrase
         if Int(time / 8) % 2 == 1 {
-            h.text("HIGH SCORES", x: rightX, y: H * 0.78, size: 15 * s, style: .display, align: .center,
-                   color: color(1, 0.84, 0.35), tracking: 3 * s)
+            h.text("HIGH SCORES", x: rightX, y: H * 0.78, size: 14.5 * sideS, style: .display, align: .center,
+                   color: color(1, 0.84, 0.35), tracking: 2.5 * sideS)
+            let hsOff = min(78 * sideS, sideW * 0.41)
             for (i, e) in engine.highScoreStore.entries.prefix(8).enumerated() {
                 let y = H * 0.78 - 38 * s - Float(i) * 28 * s
-                h.text("\(i + 1). \(e.initials)", x: rightX - 80 * s, y: y, size: 14.5 * s, style: .mono, color: color(0.90, 0.94, 0.98))
-                h.text("\(e.score)", x: rightX + 80 * s, y: y, size: 14.5 * s, style: .mono, align: .right, color: color(0.45, 0.95, 1.0))
+                h.text("\(i + 1). \(e.initials)", x: rightX - hsOff, y: y, size: 14 * sideS, style: .mono, color: color(0.90, 0.94, 0.98))
+                h.text("\(e.score)", x: rightX + hsOff, y: y, size: 14 * sideS, style: .mono, align: .right, color: color(0.45, 0.95, 1.0))
             }
             if let top = engine.highScoreStore.entries.first {
-                h.text("TOP CODE:", x: rightX, y: 118 * s, size: 12 * s, style: .body, align: .center, color: color(1, 0.82, 0.35), tracking: 2 * s)
+                h.text("TOP CODE:", x: rightX, y: 118 * s, size: 12 * sideS, style: .body, align: .center, color: color(1, 0.82, 0.35), tracking: 2 * sideS)
                 let wds = HighScorePhrase.encode(score: top.score).split(separator: " ")
-                h.text(wds.prefix(3).joined(separator: " "), x: rightX, y: 94 * s, size: 13 * s, style: .mono, align: .center, color: color(0.92, 0.96, 1.0))
-                h.text(wds.dropFirst(3).joined(separator: " "), x: rightX, y: 72 * s, size: 13 * s, style: .mono, align: .center, color: color(0.92, 0.96, 1.0))
+                h.text(wds.prefix(3).joined(separator: " "), x: rightX, y: 94 * s, size: 12.5 * sideS, style: .mono, align: .center, color: color(0.92, 0.96, 1.0))
+                h.text(wds.dropFirst(3).joined(separator: " "), x: rightX, y: 72 * s, size: 12.5 * sideS, style: .mono, align: .center, color: color(0.92, 0.96, 1.0))
             }
         } else {
-            drawControls(into: &h, x: rightX, y: H * 0.78, s: s)
+            drawControls(into: &h, x: rightX, y: H * 0.78, s: sideS)
         }
-        h.text("M mute   G display   F full screen   Esc pause", x: W / 2, y: 12 * s, size: 13 * s, style: .body,
+        h.text("M mute   G display   F full screen   Esc pause", x: W / 2, y: 10 * s, size: 13 * s, style: .body,
                align: .center, color: color(0.62, 0.68, 0.78), tracking: 1 * s)
     }
 
@@ -841,19 +881,19 @@ final class GameScene {
         switch input.lastDevice {
         case .playstation:
             heading = "DUALSENSE"
-            rows = [("Move / Climb", "Stick / D-Pad"), ("Jump", "Cross"), ("Yo-Yo (Hold)", "Square / R2   Pause: Options")]
+            rows = [("Move / Climb", "Stick / D-Pad"), ("Jump", "Cross"), ("Yo-Yo (Hold)", "Square / R2"), ("Pause", "Options")]
         case .xbox, .gamepad:
             heading = input.lastDevice == .xbox ? "XBOX" : "CONTROLLER"
-            rows = [("Move / Climb", "Stick / D-Pad"), ("Jump", "A Button"), ("Yo-Yo (Hold)", "X / RT   Pause: Menu")]
+            rows = [("Move / Climb", "Stick / D-Pad"), ("Jump", "A Button"), ("Yo-Yo (Hold)", "X / RT"), ("Pause", "Menu")]
         case .keyboard, .mouse:
             heading = "CONTROLS"
-            rows = [("Move / Climb", "Arrows / WASD"), ("Jump", "Z or Up / W"), ("Yo-Yo (Hold)", "Space / X   Pause: Esc")]
+            rows = [("Move / Climb", "Arrows / WASD"), ("Jump", "Z or Up / W"), ("Yo-Yo (Hold)", "Space / X"), ("Pause", "Esc")]
         }
-        h.text(heading, x: x, y: y, size: 15 * s, style: .display, align: .center, color: color(0.45, 0.92, 1.0), tracking: 3 * s)
+        h.text(heading, x: x, y: y, size: 14.5 * s, style: .display, align: .center, color: color(0.45, 0.92, 1.0), tracking: 2.5 * s)
         for (i, r) in rows.enumerated() {
-            let yy = y - 38 * s - Float(i) * 48 * s
-            h.text(r.0.uppercased(), x: x, y: yy, size: 13 * s, style: .body, align: .center, color: color(0.74, 0.80, 0.88), tracking: 2 * s)
-            h.text(r.1, x: x, y: yy - 20 * s, size: 14 * s, style: .body, align: .center, color: color(0.96, 0.98, 1.0))
+            let yy = y - 34 * s - Float(i) * 44 * s
+            h.text(r.0.uppercased(), x: x, y: yy, size: 12.5 * s, style: .body, align: .center, color: color(0.74, 0.80, 0.88), tracking: 1.5 * s)
+            h.text(r.1, x: x, y: yy - 18 * s, size: 13.5 * s, style: .body, align: .center, color: color(0.96, 0.98, 1.0))
         }
     }
 
