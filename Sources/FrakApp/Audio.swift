@@ -157,6 +157,8 @@ final class AudioEngine {
     private var songPlaying = false
 
     var masterMuted = false
+    /// The tunes' loudness (F4 turns them off: 0); sound effects are unaffected.
+    var musicVolume: Double = 1
 
     func start() {
         let fmt = AVAudioFormat(standardFormatWithSampleRate: kSampleRate, channels: 2)!
@@ -203,11 +205,12 @@ final class AudioEngine {
     private func advanceSong(dt: Double) {
         let prev = songBeat
         songBeat += dt * (songTempo / 60.0)
-        for n in songNotes where n.beat >= prev && n.beat < songBeat {
+        let mv = Float(max(0, min(1, musicVolume)))
+        for n in songNotes where mv > 0 && n.beat >= prev && n.beat < songBeat {
             let hz = 440.0 * pow(2.0, (n.midi - 69.0) / 12.0)
             let sec = n.len * (60.0 / songTempo)
-            emitUnlocked(Voice(active: true, wave: .triangle, freq: hz, freqEnd: hz, dur: sec, amp: 0.105, attack: 0.016, decay: 0.26, pan: -0.08, lpf: 0.14))
-            emitUnlocked(Voice(active: true, wave: .sine, freq: hz, freqEnd: hz, dur: sec * 1.08, amp: 0.055, attack: 0.020, decay: 0.30, pan: 0.08))
+            emitUnlocked(Voice(active: true, wave: .triangle, freq: hz, freqEnd: hz, dur: sec, amp: 0.105 * mv, attack: 0.016, decay: 0.26, pan: -0.08, lpf: 0.14))
+            emitUnlocked(Voice(active: true, wave: .sine, freq: hz, freqEnd: hz, dur: sec * 1.08, amp: 0.055 * mv, attack: 0.020, decay: 0.30, pan: 0.08))
         }
         if songBeat >= songLoopLen {
             if songLoop { songBeat = 0 } else { songPlaying = false }

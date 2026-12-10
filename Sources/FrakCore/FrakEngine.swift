@@ -78,6 +78,19 @@ public final class FrakEngine {
         phase = .title
     }
 
+    /// Ends the game early (F11): to the high-score entry if the score makes the table. Returns whether it did;
+    /// otherwise the caller goes straight back to the title.
+    public func abandonToHighScoreEntry() -> Bool {
+        switch phase {
+        case .title, .highScoreEntry, .gameOver: return false
+        default: break
+        }
+        isPaused = false
+        guard highScoreStore.qualifies(score: score) else { return false }
+        phase = .highScoreEntry(HighScoreEntryState(score: score, stage: stageNumber))
+        return true
+    }
+
     public func togglePause() {
         switch phase {
         case .playing, .levelIntro:

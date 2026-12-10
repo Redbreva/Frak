@@ -470,4 +470,28 @@ final class FrakEngineTests: XCTestCase {
         let expectedDelta = WorldConfig.walkSpeed * 0.4 * dt
         XCTAssertEqual(engine.trogg.pos.x - stoppedX, expectedDelta, accuracy: 0.01)
     }
+
+    func testAbandonGoesToInitialsOnlyWhenTheScoreMakesTheTable() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("frak-t-abandon-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let engine = FrakEngine(highScoreStore: HighScoreStore(fileURL: url))
+        XCTAssertFalse(engine.abandonToHighScoreEntry(), "Nothing to abandon on the title page")
+
+        engine.startNewGame()
+        engine.jumpToStage(1, playingImmediately: true)
+        XCTAssertFalse(engine.abandonToHighScoreEntry(), "A score of nothing never makes the table")
+
+        engine.forceAddScore(1_250)
+        XCTAssertFalse(engine.abandonToHighScoreEntry(), "1,250 is under the table's lowest seeded score")
+        engine.startNewGame()
+        engine.jumpToStage(1, playingImmediately: true)
+        engine.forceAddScore(21_250)
+        engine.togglePause()
+        XCTAssertTrue(engine.abandonToHighScoreEntry())
+        XCTAssertFalse(engine.isPaused)
+        guard case let .highScoreEntry(state) = engine.phase else { return XCTFail("Expected the initials") }
+        XCTAssertEqual(state.score, 21_250)
+        XCTAssertEqual(state.stage, 1)
+        XCTAssertFalse(engine.abandonToHighScoreEntry(), "Already at the initials")
+    }
 }

@@ -51,13 +51,14 @@ struct CompositeUniforms {
     var twist = SIMD4<Float>(0, 0, 1, 0)        // flip, monoMix, flashMul, 0
 }
 
+/// The two pictures: Hi-Res, and the BBC Micro's pixel art (F12). The raw values are what the
+/// shaders test (2 = BBC Micro; 1 was the Arcade CRT, which has gone).
 enum RenderDisplayMode: Int, CaseIterable {
-    case modern = 0, crt = 1, micro = 2
+    case modern = 0, micro = 2
 
     var title: String {
         switch self {
-        case .modern: return "MODERN HD"
-        case .crt: return "ARCADE CRT"
+        case .modern: return "HI-RES"
         case .micro: return "BBC MICRO"
         }
     }
@@ -69,13 +70,19 @@ final class FrameData {
     var hud: [SpriteInstance] = []
     var worldXform = SIMD4<Float>(0, 0, 1, 1)
     var hudXform = SIMD4<Float>(0, 0, 1, 1)
-    var arenaNormRect = SIMD4<Float>(0, 0, 1, 1) // normalized pixel rect inside target for scissor (x, y, w, h)
+    var arenaNormRect = SIMD4<Float>(0, 0, 1, 1) // the play field in the picture, normalized from the top left (x, y, w, h)
     var composite = CompositeUniforms()
+    /// The function-key strip, drawn after the picture's effects, in the whole target.
+    var overlay: [SpriteInstance] = []
+    var overlayXform = SIMD4<Float>(0, 0, 1, 1)
+    /// Where the game picture goes in the target, in pixels from the top left (x, y, w, h); zero = all of it.
+    var picturePx = SIMD4<Float>(0, 0, 0, 0)
 
     func reset() {
         terrain = nil
         world.removeAll(keepingCapacity: true)
         hud.removeAll(keepingCapacity: true)
+        overlay.removeAll(keepingCapacity: true)
     }
 }
 
@@ -92,6 +99,7 @@ final class Renderer {
     private var downPSO: MTLRenderPipelineState!
     private var upPSO: MTLRenderPipelineState!
     private var compositePSO: MTLRenderPipelineState!
+    private var overlayPSO: MTLRenderPipelineState!
     private var linearClamp: MTLSamplerState!
     private var nearestClamp: MTLSamplerState!
     private var linearRepeat: MTLSamplerState!
@@ -162,6 +170,7 @@ final class Renderer {
         downPSO = try pso("fullscreenVertex", "bloomDown", format: hdrFormat, blend: 0)
         upPSO = try pso("fullscreenVertex", "bloomUp", format: hdrFormat, blend: 2)
         compositePSO = try pso("fullscreenVertex", "compositeFragment", format: outputFormat, blend: 0)
+        overlayPSO = try pso("spriteVertex", "spriteFragment", format: outputFormat, blend: 1)
 
         let sd = MTLSamplerDescriptor()
         sd.minFilter = .linear
@@ -234,7 +243,10 @@ final class Renderer {
     }
 
     func render(_ frame: FrameData, to target: MTLTexture, commandBuffer cb: MTLCommandBuffer) {
-        ensureTargets(width: target.width, height: target.height)
+        let pic = frame.picturePx.z > 0
+            ? (x: Int(frame.picturePx.x), y: Int(frame.picturePx.y), w: Int(frame.picturePx.z), h: Int(frame.picturePx.w))
+            : (x: 0, y: 0, w: target.width, h: target.height)
+        ensureTargets(width: pic.w, height: pic.h)
         guard let sceneTex else { return }
 
         inflight.wait()
@@ -243,12 +255,16 @@ final class Renderer {
         bufferIndex = (bufferIndex + 1) % instanceBuffers.count
         let worldCount = min(frame.world.count, maxInstances)
         let hudCount = min(frame.hud.count, maxInstances - worldCount)
+        let overlayCount = min(frame.overlay.count, maxInstances - worldCount - hudCount)
         let base = buffer.contents().bindMemory(to: SpriteInstance.self, capacity: maxInstances)
         frame.world.withUnsafeBufferPointer { p in
             if worldCount > 0 { base.update(from: p.baseAddress!, count: worldCount) }
         }
         frame.hud.withUnsafeBufferPointer { p in
             if hudCount > 0 { (base + worldCount).update(from: p.baseAddress!, count: hudCount) }
+        }
+        frame.overlay.withUnsafeBufferPointer { p in
+            if overlayCount > 0 { (base + worldCount + hudCount).update(from: p.baseAddress!, count: overlayCount) }
         }
 
         let tw = sceneTex.width, th = sceneTex.height
@@ -324,17 +340,33 @@ final class Renderer {
 
         let cp = MTLRenderPassDescriptor()
         cp.colorAttachments[0].texture = target
-        cp.colorAttachments[0].loadAction = .dontCare
+        cp.colorAttachments[0].loadAction = .clear
+        cp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         cp.colorAttachments[0].storeAction = .store
         if let enc = cb.makeRenderCommandEncoder(descriptor: cp) {
+            // The game picture, with its effects, in its own box; black round it.
+            enc.setViewport(MTLViewport(originX: Double(pic.x), originY: Double(pic.y), width: Double(pic.w), height: Double(pic.h),
+                                        znear: 0, zfar: 1))
             var cu = frame.composite
-            cu.res = SIMD4(Float(target.width), Float(target.height), 0, 0)
+            cu.res = SIMD4(Float(pic.w), Float(pic.h), 0, 0)
             enc.setRenderPipelineState(compositePSO)
             enc.setFragmentTexture(sceneTex, index: 0)
             enc.setFragmentTexture(bloomTex.first ?? sceneTex, index: 1)
             enc.setFragmentSamplerState(linearClamp, index: 0)
             enc.setFragmentBytes(&cu, length: MemoryLayout<CompositeUniforms>.stride, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            // The function-key strip, crisp and untouched by the picture's effects.
+            if overlayCount > 0 {
+                enc.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(target.width), height: Double(target.height),
+                                            znear: 0, zfar: 1))
+                enc.setRenderPipelineState(overlayPSO)
+                enc.setVertexBuffer(buffer, offset: MemoryLayout<SpriteInstance>.stride * (worldCount + hudCount), index: 0)
+                var x = frame.overlayXform
+                enc.setVertexBytes(&x, length: 16, index: 1)
+                enc.setFragmentTexture(atlasTexture, index: 0)
+                enc.setFragmentSamplerState(mipSampler, index: 0)
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: overlayCount)
+            }
             enc.endEncoding()
         }
     }

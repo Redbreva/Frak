@@ -109,14 +109,10 @@ fragment float4 terrainFragment(FSOut in [[stage_in]],
     float worldW = max(1.0, u.level.x);
     float worldH = max(1.0, u.level.y);
 
-    // Command cabinet surround outside central 640x560 arena
+    // Outside the play field (the score bands, and past the ends of the stage) is plain black.
     bool outsideArena = in.uv.x < u.arenaUV.x || in.uv.x > u.arenaUV.z || in.uv.y < u.arenaUV.y || in.uv.y > u.arenaUV.w;
     if (outsideArena || wuv.x < 0.0 || wuv.x > worldW || wuv.y < 0.0 || wuv.y > worldH) {
-        float2 guv = float2(in.uv.x * u.cam.z / 32.0, in.uv.y * u.cam.w / 32.0);
-        float2 cell = abs(fract(guv) - 0.5);
-        float grid = 1.0 - smoothstep(0.47, 0.50, max(cell.x, cell.y));
-        float3 cab = float3(0.014, 0.018, 0.028) + u.trim.rgb * (0.045 * (1.0 - grid));
-        return float4(cab, 1.0);
+        return float4(0.0, 0.0, 0.0, 1.0);
     }
 
     float vy = clamp(wuv.y / worldH, 0.0, 1.0);
@@ -269,15 +265,7 @@ fragment float4 compositeFragment(FSOut in [[stage_in]],
                                   constant CompU& u [[buffer(0)]]) {
     int mode = int(u.a.x + 0.5);
     float2 uv = in.uv;
-    float2 res = u.res.xy;
     float t = u.a.z;
-
-    if (mode == 1) {
-        float2 cc = uv * 2.0 - 1.0;
-        cc *= 1.0 + dot(cc, cc) * float2(0.035, 0.05);
-        uv = cc * 0.5 + 0.5;
-        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { return float4(0, 0, 0, 1); }
-    }
 
     float2 suv = uv;
     if (mode == 2) {
@@ -297,10 +285,11 @@ fragment float4 compositeFragment(FSOut in [[stage_in]],
     }
     float3 bl = bloom.sample(s, suv).rgb;
     col += bl * u.a.y;
-    col += u.flash.rgb;
 
+    // The screen flash and the loop twists act on the play field only; the score bands stay black.
     bool inArena = suv.x >= u.arenaUV.x && suv.x <= u.arenaUV.z && suv.y >= u.arenaUV.y && suv.y <= u.arenaUV.w;
     if (inArena) {
+        col += u.flash.rgb;
         col *= u.twist.z;
         if (u.twist.y > 0.0) {
             float luma = dot(col, float3(0.299, 0.587, 0.114));
@@ -326,18 +315,10 @@ fragment float4 compositeFragment(FSOut in [[stage_in]],
 
     col = aces(col * 1.05);
     float2 v = uv - 0.5;
-    col *= 1.0 - dot(v, v) * (mode == 1 ? 0.85 : 0.45);
+    col *= 1.0 - dot(v, v) * 0.45;
 
-    if (mode == 1) {
-        float line = sin(uv.y * res.y * 3.14159 / 3.0) * 0.5 + 0.5;
-        col *= 0.76 + 0.24 * line;
-        int m = int(floor(in.position.x)) % 3;
-        float3 mask = m == 0 ? float3(1.0, 0.84, 0.84) : (m == 1 ? float3(0.84, 1.0, 0.84) : float3(0.84, 0.84, 1.0));
-        col *= mask * 1.10;
-    } else {
-        float gr = hash21(in.position.xy + fract(t) * 91.0) - 0.5;
-        col += gr * 0.014;
-    }
+    float gr = hash21(in.position.xy + fract(t) * 91.0) - 0.5;
+    col += gr * 0.014;
     col *= u.a.w;
     return float4(col, 1.0);
 }

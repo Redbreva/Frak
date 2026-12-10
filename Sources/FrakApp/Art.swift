@@ -22,14 +22,12 @@ enum Art {
         add("flare", 128, 128, d64) { drawFlare($0) }
         add("bolt", 96, 32, CGSize(width: 96, height: 32)) { drawBolt($0) }
         add("spark", 48, 24, CGSize(width: 48, height: 24)) { drawSpark($0) }
-        add("vignetteBar", 64, 16, CGSize(width: 64, height: 16)) { drawVignetteBar($0) }
-        add("reticle", 48, 48, CGSize(width: 32, height: 32)) { drawReticle($0) }
 
         // HUD Head icon + Marquee Logo
         add("bbc_troggHead", 112, 112, d48) { drawTroggHeadIcon($0) }
         add("logo", 1024, 280, CGSize(width: 1024, height: 280)) { drawLogo($0) }
 
-        // Additive glow halos (used only in Modern HD / CRT modes)
+        // Additive glow halos (used only in the Hi-Res picture)
         add("yoyoGlow", 96, 96, CGSize(width: 32, height: 32)) { drawYoYoGlow($0) }
         add("scrubblyGlow", 160, 160, d64) { drawScrubblyGlow($0) }
         add("pogletGlow", 160, 160, d64) { drawPogletGlow($0) }
@@ -350,18 +348,6 @@ enum Art {
     private static func drawSpark(_ ctx: CGContext) {
         linear(ctx, oval(24, 12, 22, 5.5), [rgb(1, 1, 1, 0.15), rgb(1, 1, 1, 1), rgb(1, 1, 1, 0.15)],
                CGPoint(x: 2, y: 12), CGPoint(x: 46, y: 12))
-    }
-
-    private static func drawVignetteBar(_ ctx: CGContext) {
-        linear(ctx, rect(0, 0, 64, 16), [rgb(1, 1, 1, 0), rgb(1, 1, 1, 0.95), rgb(1, 1, 1, 0)],
-               CGPoint(x: 0, y: 8), CGPoint(x: 64, y: 8))
-    }
-
-    private static func drawReticle(_ ctx: CGContext) {
-        let c = rgb(1, 1, 1, 0.95)
-        line(ctx, (16, 4), (16, 11), c, 2.2); line(ctx, (16, 21), (16, 28), c, 2.2)
-        line(ctx, (4, 16), (11, 16), c, 2.2); line(ctx, (21, 16), (28, 16), c, 2.2)
-        stroke(ctx, circle(16, 16, 8), c, 1.5)
     }
 
     private static func drawTroggHeadIcon(_ ctx: CGContext) {
