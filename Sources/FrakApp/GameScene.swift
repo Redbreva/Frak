@@ -1,4 +1,6 @@
 import AppKit
+import BBCController
+import BBCFrame
 import CoreGraphics
 import FrakCore
 import simd
@@ -47,9 +49,8 @@ final class GameScene {
     private var lastPlacedRank: Int?
 
     /// F8: keyboard only (the default), or a joystick as well; kept between runs. No mouse: the game needs too many keys.
-    private var controlMode = ControlMode(rawValue: UserDefaults.standard.string(forKey: "controlMode") ?? "") ?? .keys
-    /// The control modes this game offers.
-    private let controlModes: [ControlMode] = [.keys, .joystick]
+    let controllerSession: BBCControllerSession
+    private var controlMode: ControlMode { controllerSession.mode }
     private var musicOn = true
     /// The function-key strip's place in the host view (points, y up), the view's size, and the key under the mouse.
     var stripRect: CGRect = .zero
@@ -78,7 +79,8 @@ final class GameScene {
         self.renderer = renderer
         self.audio = audio
         self.input = input
-        if !controlModes.contains(controlMode) { controlMode = .keys }
+        self.controllerSession = BBCControllerSession(monitor: input.controllerMonitor, allowedModes: [.keys, .joystick])
+        input.setDevices(mouse: controllerSession.isMouseActive, controller: controllerSession.isJoystickActive)
         audio.startSong(Song.title, loop: true)
     }
 
@@ -127,6 +129,7 @@ final class GameScene {
     // MARK: - Actions
 
     func startGame() {
+        controllerSession.clearPauseBanner()
         effects.reset()
         audio.stopSong()
         lightAmbient = 1.0
@@ -165,6 +168,7 @@ final class GameScene {
 
     private func resume() {
         guard overlay == .paused else { return }
+        controllerSession.clearPauseBanner()
         if engine.isPaused { engine.togglePause() }
         overlay = .none
         input.clearAll()
@@ -176,6 +180,7 @@ final class GameScene {
     }
 
     func returnToTitle() {
+        controllerSession.clearPauseBanner()
         overlay = .none
         page = .none
         banner = nil
@@ -191,6 +196,7 @@ final class GameScene {
 
     /// Leaves the game for the title page (F11), by way of the initials if the score makes the table.
     private func abandonGame() {
+        controllerSession.clearPauseBanner()
         overlay = .none
         if !isTitle && !isEntry && !isGameOver { lastGameScore = engine.score }
         if engine.abandonToHighScoreEntry() {
@@ -208,6 +214,8 @@ final class GameScene {
     func stripKeys() -> [StripKey] {
         let paused = overlay == .paused
         let playing = !isTitle && !isEntry
+        let f8Active = (isTitle || paused) && controllerSession.canToggleF8
+        let f8State: StripKey.State = f8Active ? (controllerSession.f8IsHighlighted ? .on : .normal) : .dim
         return [
             StripKey(label: "F1", title: isTitle ? "PLAY" : (paused ? "RESUME" : "PLAYING"),
                      state: isTitle || paused ? .normal : (isEntry || isGameOver ? .dim : .on)),
@@ -218,10 +226,10 @@ final class GameScene {
             StripKey(label: "F5", title: "HI-SCORES", state: isTitle ? (page == .scores ? .on : .normal) : .dim),
             StripKey(label: "F6", title: "CONTROLS", state: isTitle ? (page == .controls ? .on : .normal) : .dim),
             StripKey(label: "F7", title: "CAST", state: isTitle ? (page == .cast ? .on : .normal) : .dim),
-            StripKey(label: "F8", title: "CONTROL", status: controlMode.title, state: isTitle || paused ? .normal : .dim),
+            StripKey(label: "F8", title: "CONTROL", status: controllerSession.mode.title, state: f8State),
             .unused(9),
             StripKey(label: "F10", title: "FULLSCRN"),
-            StripKey(label: "F11", title: "TITLE", state: playing ? .normal : .dim),
+            StripKey.endGame(isActiveGame: playing, state: playing ? .normal : .dim),
             StripKey(label: "F12", title: "HI-RES", status: isRetro ? "OFF" : "ON", state: isRetro ? .normal : .on),
         ]
     }
@@ -240,9 +248,8 @@ final class GameScene {
         case 6: page = page == .controls ? .none : .controls; audio.menuMove()
         case 7: page = page == .cast ? .none : .cast; audio.menuMove()
         case 8:
-            let i = controlModes.firstIndex(of: controlMode) ?? 0
-            controlMode = controlModes[(i + 1) % controlModes.count]
-            UserDefaults.standard.set(controlMode.rawValue, forKey: "controlMode")
+            controllerSession.cycleMode()
+            input.setDevices(mouse: controllerSession.isMouseActive, controller: controllerSession.isJoystickActive)
             audio.menuMove()
         case 10: host?.toggleFullScreen()
         case 11: abandonGame()
@@ -259,7 +266,15 @@ final class GameScene {
         let dt = min(max(rawDt, 0), 0.05)
         time += dt
 
-        input.setDevices(mouse: controlMode == .mouse, controller: controlMode == .joystick)
+        let isPausedState = (overlay == .paused)
+        let ctrlTick = controllerSession.tick(
+            dt: dt,
+            isPlaying: canPause && !isPausedState,
+            isPaused: isPausedState,
+            allowBatteryPopup: !isTitle && !isEntry
+        )
+        if ctrlTick.shouldAutoPause { pauseIfPlaying() }
+        input.setDevices(mouse: controllerSession.isMouseActive, controller: controllerSession.isJoystickActive)
         for (code, f) in KeyStrip.fKeyCodes where input.wasPressed(code) { pressKey(f) }
         if !isEntry {
             if input.wasPressed(InputManager.K.m) { toggleMute() }
@@ -585,6 +600,15 @@ final class GameScene {
             } else if overlay == .paused {
                 drawPaused(into: &hud, W: W, H: H)
             }
+        }
+        if controllerSession.showLowBatteryBanner {
+            BBCOverlay.drawLowBatteryBanner(
+                percent: controllerSession.lowBatteryToastPercent,
+                time: time,
+                viewWidth: W,
+                viewHeight: H,
+                into: &hud
+            )
         }
 
         frame.world = world.items
@@ -936,14 +960,46 @@ final class GameScene {
     private func drawPaused(into h: inout SpriteBatch, W: Float, H: Float) {
         let s = H / 768
         h.rect(x: 0, y: bottomBand * s, w: W, h: H - (topBand + bottomBand) * s, color: RGBA(0, 0, 0, 0.6))
-        let hint = "F2 OR ESC TO CARRY ON     F11 FOR THE TITLE PAGE"
-        let pw = max(h.textWidth("PAUSED", size: 56 * s, style: headStyle, tracking: 10 * s),
-                     h.textWidth(hint, size: 15 * s, style: bodyStyle, tracking: 1.5 * s)) + 80 * s
-        h.rect(x: W / 2 - pw / 2, y: H * 0.40, w: pw, h: H * 0.22, color: card)
-        h.glowText("PAUSED", x: W / 2, y: H * 0.52, size: 56 * s, style: headStyle, color: color(1, 0.92, 0.8),
+        let endLine = "F11 TO END GAME (RETURN TO TITLE)"
+        let statusLine = "F8: \(controllerSession.statusText(showNoController: false))"
+        let bannerText: String
+        let bannerColor: RGBA
+        let hint: String
+        switch controllerSession.pauseBanner {
+        case .disconnected:
+            bannerText = "CONTROLLER DISCONNECTED"
+            bannerColor = color(1.0, 0.38, 0.24)
+            hint = "RECONNECT OR PRESS SPACE / F1 FOR KEYS"
+        case .reconnected:
+            bannerText = "CONTROLLER RECONNECTED"
+            bannerColor = color(0.45, 0.96, 0.44)
+            hint = "F1, F2, ESC OR OPTIONS TO RESUME"
+        case .none:
+            bannerText = ""
+            bannerColor = color(1, 0.92, 0.8)
+            hint = "F2 OR ESC TO CARRY ON"
+        }
+        let pw = max(
+            h.textWidth("PAUSED", size: 56 * s, style: headStyle, tracking: 10 * s),
+            h.textWidth(hint, size: 15 * s, style: bodyStyle, tracking: 1.5 * s),
+            h.textWidth(bannerText, size: 18 * s, style: .mono),
+            h.textWidth(endLine, size: 14 * s, style: .mono),
+            h.textWidth(statusLine, size: 14 * s, style: .mono)
+        ) + 84 * s
+        let ph: Float = 240 * s
+        let py: Float = H * 0.47 - ph / 2
+        h.rect(x: W / 2 - pw / 2, y: py, w: pw, h: ph, color: card)
+        h.glowText("PAUSED", x: W / 2, y: py + ph - 64 * s, size: 56 * s, style: headStyle, color: color(1, 0.92, 0.8),
                    glowStrength: isRetro ? 0 : 0.5, tracking: 10 * s)
-        h.text(hint, x: W / 2, y: H * 0.44, size: 15 * s, style: bodyStyle,
-               align: .center, color: color(0.84, 0.84, 0.92), tracking: 1.5 * s)
+        if !bannerText.isEmpty {
+            h.text(bannerText, x: W / 2, y: py + 118 * s, size: 18 * s, style: .mono, align: .center, color: bannerColor)
+            h.text(hint, x: W / 2, y: py + 86 * s, size: 14 * s, style: bodyStyle, align: .center, color: color(0.92, 0.96, 1))
+        } else {
+            h.text(hint, x: W / 2, y: py + 100 * s, size: 15 * s, style: bodyStyle,
+                   align: .center, color: color(0.84, 0.84, 0.92), tracking: 1.5 * s)
+        }
+        h.text(endLine, x: W / 2, y: py + 52 * s, size: 14 * s, style: .mono, align: .center, color: gold)
+        h.text(statusLine, x: W / 2, y: py + 24 * s, size: 14 * s, style: .mono, align: .center, color: labelBlue)
     }
 
     // MARK: - Title page
@@ -1102,7 +1158,7 @@ final class GameScene {
         }
         h.text("Step off a ledge to drop diagonally; a long fall is fatal (FRAK!)", x: W / 2, y: H * 0.17, size: 15 * s,
                style: .body, align: .center, color: color(1, 0.75, 0.45))
-        h.text("F8 CHOOSES KEYS OR JOYSTICK   ·   NOW: \(controlMode.title)", x: W / 2, y: H * 0.12, size: 15 * s, style: bodyStyle,
+        h.text("F8 CHOOSES KEYS OR JOYSTICK   ·   NOW: \(controllerSession.statusText(showNoController: true))", x: W / 2, y: H * 0.12, size: 15 * s, style: bodyStyle,
                align: .center, color: gold, tracking: 1.5 * s)
         pageFooter(into: &h, W: W, H: H)
     }

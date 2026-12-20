@@ -1,4 +1,5 @@
 import AppKit
+import BBCFrame
 import MetalKit
 
 /// Metal view forwarding keyboard and mouse events to InputManager, and clicks on the function-key strip to the scene.
@@ -58,7 +59,7 @@ final class GameView: MTKView {
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         if layout.strip.contains(viewPoint(event)) {
-            if let i = KeyStrip.hit(layout.strip, viewPoint(event)) { scene?.pressKey(i + 1) }
+            if let f = KeyStrip.fKeyNumber(at: viewPoint(event), in: layout.strip) { scene?.pressKey(f) }
             return
         }
         inputManager?.mouseMoved(to: point(event), delta: 10)
@@ -146,7 +147,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
         let gameItem = NSMenuItem(title: "Game", action: nil, keyEquivalent: ""); bar.addItem(gameItem)
         let game = NSMenu(title: "Game")
         game.addItem(withTitle: "New Game", action: #selector(newGame), keyEquivalent: "n")
-        game.addItem(withTitle: "Pause / Resume", action: #selector(togglePause), keyEquivalent: "p")
+        game.addItem(withTitle: "Pause / Resume (F2)", action: #selector(togglePause), keyEquivalent: "p")
+        game.addItem(withTitle: "End Current Game (F11)", action: #selector(endCurrentGame), keyEquivalent: "")
         game.addItem(withTitle: "Mute Sound", action: #selector(toggleMute), keyEquivalent: "m")
         gameItem.submenu = game
 
@@ -161,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
 
     @objc func newGame() { scene.startGame() }
     @objc func togglePause() { scene.togglePauseFromMenu() }
+    @objc func endCurrentGame() { scene.pressKey(11) }
     @objc func toggleMute() { scene.toggleMute() }
     @objc func nextDisplayMode() { scene.cycleDisplayMode() }
     @objc func toggleFullScreen() { window.toggleFullScreen(nil) }

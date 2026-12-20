@@ -16,6 +16,9 @@ let package = Package(
             targets: ["FrakApp"]
         )
     ],
+    dependencies: [
+        .package(url: "https://github.com/Redbreva/BBCGameKit.git", from: "1.0.1"),
+    ],
     targets: [
         .target(
             name: "FrakCore",
@@ -23,7 +26,11 @@ let package = Package(
         ),
         .executableTarget(
             name: "FrakApp",
-            dependencies: ["FrakCore"],
+            dependencies: [
+                "FrakCore",
+                .product(name: "BBCController", package: "BBCGameKit"),
+                .product(name: "BBCFrame", package: "BBCGameKit"),
+            ],
             path: "Sources/FrakApp",
             linkerSettings: [
                 .linkedFramework("AppKit"),

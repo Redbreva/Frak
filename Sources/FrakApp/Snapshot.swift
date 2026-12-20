@@ -1,4 +1,5 @@
 import AppKit
+import BBCFrame
 import FrakCore
 import ImageIO
 import Metal
