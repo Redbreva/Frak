@@ -94,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
         let rect = NSRect(x: screen.midX - w / 2, y: screen.midY - h / 2, width: w, height: h)
         window = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
-        window.title = "FRAK!"
+        window.title = "Frak!"
         window.collectionBehavior = [.fullScreenPrimary]
         window.contentMinSize = NSSize(width: 640, height: 520)
         window.contentAspectRatio = FrameLayout.logical

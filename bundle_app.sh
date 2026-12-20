@@ -75,6 +75,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <string>public.app-category.arcade-games</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Guide Trogg and his yo-yo across prehistoric, jungle and city stages in the 1984 BBC Micro platformer.</string>
     <key>GCSupportedGameControllers</key>
     <array>
         <dict>
