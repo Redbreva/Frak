@@ -319,7 +319,7 @@ enum Snapshot {
                     shoot(String(format: "%@_%02d", tag, i))
                     info += "# \(tag) tick \(i) y \(String(format: "%.1f", e.trogg.pos.y)) frame \(scene.debugClimbFrameNow())\n"
                 }
-                for f in 0 ..< 2 {
+                for f in 0 ..< (mode == .micro ? 2 : 4) {
                     scene.debugClimbFrame = f
                     shoot("art_\(tag)_\(f)")
                 }
@@ -330,7 +330,7 @@ enum Snapshot {
         try? info.write(to: dir.appendingPathComponent("crop.txt"), atomically: true, encoding: .utf8)
         // The climbing frames and the climbables as they sit in the atlas (the whole sprite is the drawn quad).
         let atlas = renderer.atlas
-        for name in ["troggClimb0", "troggClimb1", "ladderWood", "ladderRope", "ladderChainMid", "ladderChainTop",
+        for name in ["troggClimb0", "troggClimb1", "troggClimb2", "troggClimb3", "ladderWood", "ladderRope", "ladderChainMid", "ladderChainTop",
                      "bbc_troggClimb0", "bbc_troggClimb1", "bbc_ladderWood", "bbc_ladderRope", "bbc_ladderChainMid",
                      "bbc_ladderChainTop"] {
             let uv = atlas.rect(name).uv

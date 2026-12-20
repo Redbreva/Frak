@@ -155,6 +155,39 @@ def make_yoyo_sprites(yoyo_cutout: Image.Image) -> tuple[Image.Image, Image.Imag
     return y0, y1
 
 
+def tunic_bounds(im: Image.Image) -> tuple[int, int]:
+    """Vertical (top, bottom) bounds of Trogg's yellow tunic for consistent climb body scaling."""
+    arr = np.array(im.convert("RGBA"))
+    mask = (arr[..., 3] > 128) & (arr[..., 0] > 180) & (arr[..., 1] > 140) & (arr[..., 2] < 90)
+    ys = np.where(mask)[0]
+    if len(ys) == 0:
+        b = tight_bbox(im)
+        return b[1], b[3]
+    return int(ys.min()), int(ys.max()) + 1
+
+
+def place_climb_matched(
+    im: Image.Image,
+    scale: float,
+    target_tunic_cy: float,
+    canvas_size: tuple[int, int] = CLIMB_CANVAS,
+) -> Image.Image:
+    cb = tight_bbox(im)
+    crop = im.crop(cb)
+    ty0, ty1 = tunic_bounds(im)
+    tunic_cy_local = ((ty0 + ty1) * 0.5) - cb[1]
+    scale = min(scale, (canvas_size[0] - 8) / crop.width, (FOOT_BASELINE_Y - 4) / crop.height)
+    nw = max(1, int(round(crop.width * scale)))
+    nh = max(1, int(round(crop.height * scale)))
+    resized = crop.resize((nw, nh), Image.LANCZOS)
+    paste_x = (canvas_size[0] - nw) // 2
+    paste_y = int(round(target_tunic_cy - tunic_cy_local * scale))
+    paste_y = max(2, min(canvas_size[1] - nh - 2, paste_y))
+    out = Image.new("RGBA", canvas_size, (0, 0, 0, 0))
+    out.alpha_composite(resized, (paste_x, paste_y))
+    return out
+
+
 def build_3d_trogg_sprites() -> dict[str, Image.Image]:
     raw_video: dict[str, tuple[Image.Image, tuple[int, int, int, int], float]] = {}
     heights: list[int] = []
@@ -205,20 +238,36 @@ def build_3d_trogg_sprites() -> dict[str, Image.Image]:
     )
     out["troggThrowL"] = out["troggThrowR"].transpose(Image.FLIP_LEFT_RIGHT)
 
-    # Climb0 + horizontally flipped Climb1 (176x288)
-    climb_im = clean_cutout(Image.open(CUT_DIR / "troggClimb0.png"))
-    cb = tight_bbox(climb_im)
-    c_crop = climb_im.crop(cb)
-    c_scale = min((CLIMB_CANVAS[0] - 12) / c_crop.width, 272.0 / c_crop.height)
+    # 4-frame rung-synced climb cycle (176x288):
+    #   0: left high reach, 1: pull-up/passing, 2: natural right high reach, 3: mirrored pull-up/passing
+    climb0_im = clean_cutout(Image.open(CUT_DIR / "troggClimb0.png"))
+    cb0 = tight_bbox(climb0_im)
+    c_crop0 = climb0_im.crop(cb0)
+    c_scale0 = min((CLIMB_CANVAS[0] - 12) / c_crop0.width, 272.0 / c_crop0.height)
     out["troggClimb0"] = place_on_canvas(
-        crop=c_crop,
-        scale=c_scale,
+        crop=c_crop0,
+        scale=c_scale0,
         canvas_size=CLIMB_CANVAS,
         foot_y=FOOT_BASELINE_Y,
         head_offset_x=0.0,
         target_head_x=None,
     )
-    out["troggClimb1"] = out["troggClimb0"].transpose(Image.FLIP_LEFT_RIGHT)
+    t0_y0, t0_y1 = tunic_bounds(climb0_im)
+    t0_h = max(1, t0_y1 - t0_y0)
+    t0_out_y0, t0_out_y1 = tunic_bounds(out["troggClimb0"])
+    t0_out_cy = (t0_out_y0 + t0_out_y1) * 0.5
+
+    climb1_im = clean_cutout(Image.open(CUT_DIR / "troggClimb1.png"))
+    t1_y0, t1_y1 = tunic_bounds(climb1_im)
+    c_scale1 = c_scale0 * (t0_h / max(1, t1_y1 - t1_y0))
+    out["troggClimb1"] = place_climb_matched(climb1_im, c_scale1, t0_out_cy)
+
+    climb2_im = clean_cutout(Image.open(CUT_DIR / "troggClimb2.png"))
+    t2_y0, t2_y1 = tunic_bounds(climb2_im)
+    c_scale2 = c_scale0 * (t0_h / max(1, t2_y1 - t2_y0))
+    out["troggClimb2"] = place_climb_matched(climb2_im, c_scale2, t0_out_cy)
+
+    out["troggClimb3"] = out["troggClimb1"].transpose(Image.FLIP_LEFT_RIGHT)
 
     # Yo-Yo 0 + Yo-Yo 1 (128x128) — repair solid disk holes from raw JPG
     yoyo_im = repair_cutout_holes(Image.open(CUT_DIR / "yoyo0.png"), SRC_DIR / "yoyo0.jpg", max_hole_area=200_000)
@@ -246,9 +295,9 @@ def main() -> None:
     # Build visual verification contact sheet on BBC cyan background
     order = (
         WALK_R_KEYS
-        + ["troggIdleR", "troggThrowR", "troggClimb0", "yoyo0"]
+        + ["troggIdleR", "troggThrowR", "troggClimb0", "troggClimb1", "troggClimb2", "troggClimb3", "yoyo0"]
         + WALK_L_KEYS
-        + ["troggIdleL", "troggThrowL", "troggClimb1", "yoyo1", "troggHead"]
+        + ["troggIdleL", "troggThrowL", "yoyo1", "troggHead"]
     )
     cols = 6
     cell_w, cell_h = 156, 206

@@ -426,7 +426,7 @@ final class GameScene {
         return ys
     }
 
-    /// The climbing frame (0 or 1) for Trogg's height: which rung his gripping hand or foot is nearest.
+    /// The climbing frame for Trogg's height: 0/1 on BBC Micro, or 0...3 (2 sub-frames per rung) in Hi-Res.
     private func climbFrame(micro: Bool) -> Int {
         let y = engine.trogg.pos.y
         // Hi-Res: the raised hand's palm; BBC Micro: the lower foot's sole, measured in the render at 2.6 units above
@@ -435,16 +435,46 @@ final class GameScene {
         guard let c = currentClimbable() else { return 0 }
         guard let grips = gripHeights(c, micro: micro), !grips.isEmpty else {
             let step = micro ? 14.0 : 19.0
-            let i = Int(((anchor - c.visualTopY) / step).rounded())
-            return ((i % 2) + 2) % 2
+            if micro {
+                let i = Int(((anchor - c.visualTopY) / step).rounded())
+                return ((i % 2) + 2) % 2
+            } else {
+                let rungCoord = (c.bottomY - anchor) / step
+                let idx = Int(floor(rungCoord * 2.0 + 0.5))
+                return ((idx % 4) + 4) % 4
+            }
         }
-        var best = 0
-        for (i, g) in grips.enumerated() where abs(g - anchor) < abs(grips[best] - anchor) { best = i }
-        // Above the top rung or below the bottom one, keep counting in the same rhythm.
-        let spacing = grips.count > 1 ? (grips.last! - grips.first!) / Double(grips.count - 1) : 14
-        if anchor < grips.first! - spacing / 2 { best = -Int(((grips.first! - anchor) / spacing).rounded()) }
-        if anchor > grips.last! + spacing / 2 { best = grips.count - 1 + Int(((anchor - grips.last!) / spacing).rounded()) }
-        return ((best % 2) + 2) % 2
+        if micro {
+            var best = 0
+            for (i, g) in grips.enumerated() where abs(g - anchor) < abs(grips[best] - anchor) { best = i }
+            // Above the top rung or below the bottom one, keep counting in the same rhythm.
+            let spacing = grips.count > 1 ? (grips.last! - grips.first!) / Double(grips.count - 1) : 14
+            if anchor < grips.first! - spacing / 2 { best = -Int(((grips.first! - anchor) / spacing).rounded()) }
+            if anchor > grips.last! + spacing / 2 { best = grips.count - 1 + Int(((anchor - grips.last!) / spacing).rounded()) }
+            return ((best % 2) + 2) % 2
+        }
+        // Hi-Res: continuous rung coordinate increasing by +1.0 per rung climbed upward.
+        // grips is top-first (ascending y); index grips.count - 1 is bottom rung (rungCoord = 0).
+        let spacing = grips.count > 1 ? (grips.last! - grips.first!) / Double(grips.count - 1) : 16.0
+        let rungCoord: Double
+        if anchor <= grips.first! {
+            rungCoord = Double(grips.count - 1) + (grips.first! - anchor) / spacing
+        } else if anchor >= grips.last! {
+            rungCoord = -(anchor - grips.last!) / spacing
+        } else {
+            var coord = 0.0
+            for i in 0 ..< grips.count - 1 {
+                let yTop = grips[i], yBot = grips[i + 1]
+                if anchor >= yTop && anchor <= yBot {
+                    let frac = (yBot - anchor) / max(0.001, yBot - yTop)
+                    coord = Double(grips.count - 1 - (i + 1)) + frac
+                    break
+                }
+            }
+            rungCoord = coord
+        }
+        let idx = Int(floor(rungCoord * 2.0 + 0.5))
+        return ((idx % 4) + 4) % 4
     }
 
     private func stepEngine(_ dt: Double, input: InputState) {
