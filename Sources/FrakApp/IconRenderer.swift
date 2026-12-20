@@ -1,4 +1,5 @@
 import AppKit
+import BBCIconMask
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
@@ -6,29 +7,12 @@ import UniformTypeIdentifiers
 /// Procedural 1024x1024 macOS app icon for Frak! evoking the classic BBC Micro sky-island scene.
 enum IconRenderer {
     static func write(to path: String) {
-        let px = 1024
-        var bytes = [UInt8](repeating: 0, count: px * px * 4)
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let ctx = CGContext(data: &bytes, width: px, height: px, bitsPerComponent: 8, bytesPerRow: px * 4,
-                                  space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
-        ctx.clear(CGRect(x: 0, y: 0, width: px, height: px))
-
-        let pad: CGFloat = 100
-        let side = CGFloat(px) - pad * 2
-        let squircle = CGPath(roundedRect: CGRect(x: pad, y: pad, width: side, height: side),
-                              cornerWidth: side * 0.223, cornerHeight: side * 0.223, transform: nil)
-        ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -18), blur: 36, color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.55))
-        ctx.addPath(squircle)
-        ctx.setFillColor(CGColor(srgbRed: 0.04, green: 0.78, blue: 0.95, alpha: 1))
-        ctx.fillPath()
-        ctx.restoreGState()
-
-        ctx.saveGState()
-        ctx.addPath(squircle)
-        ctx.clip()
-
-        // Electric BBC cyan sky gradient
+        BBCIconMask.render(
+            to: URL(fileURLWithPath: path),
+            backgroundColor: CGColor(srgbRed: 0.04, green: 0.78, blue: 0.95, alpha: 1.0)
+        ) { ctx, _ in
+            // Electric BBC cyan sky gradient
         let skyCols = [
             CGColor(srgbRed: 0.04, green: 0.78, blue: 0.95, alpha: 1),
             CGColor(srgbRed: 0.34, green: 0.96, blue: 1.00, alpha: 1)
@@ -90,19 +74,6 @@ enum IconRenderer {
             drawAtlas("frakBubble", x: 545, y: 745, w: 360, h: 136)
             drawAtlas("lightBulb", x: 795, y: 700, w: 112, h: 138)
         }
-
-        ctx.restoreGState()
-        ctx.addPath(squircle)
-        ctx.setStrokeColor(CGColor(srgbRed: 1.0, green: 0.18, blue: 0.86, alpha: 0.75))
-        ctx.setLineWidth(5)
-        ctx.strokePath()
-
-        guard let img = ctx.makeImage() else { return }
-        let url = URL(fileURLWithPath: path)
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) {
-            CGImageDestinationAddImage(dest, img, nil)
-            CGImageDestinationFinalize(dest)
         }
     }
 }
