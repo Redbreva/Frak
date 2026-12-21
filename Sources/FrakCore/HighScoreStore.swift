@@ -1,6 +1,7 @@
+import BBCHighScores
 import Foundation
 
-public struct HighScoreEntry: Codable, Equatable, Sendable {
+public struct HighScoreEntry: BBCHighScoreRecord {
     public var initials: String
     public var score: Int
     public var stage: Int
@@ -51,13 +52,12 @@ public enum HighScorePhrase {
 
 public final class HighScoreStore {
     public static let maxEntries = 8
-    public private(set) var entries: [HighScoreEntry]
-    private let fileURL: URL
+    private let store: BBCHighScoreStore<HighScoreEntry>
+
+    public var entries: [HighScoreEntry] { store.entries }
 
     public static var defaultFileURL: URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        return appSupport.appendingPathComponent("Frak", isDirectory: true).appendingPathComponent("highscores.json")
+        BBCHighScoreStore<HighScoreEntry>.defaultURL(appFolder: "Frak")
     }
 
     private static let seedEntries: [HighScoreEntry] = [
@@ -72,48 +72,26 @@ public final class HighScoreStore {
     ]
 
     public init(fileURL: URL? = nil) {
-        self.fileURL = fileURL ?? Self.defaultFileURL
-        if let data = try? Data(contentsOf: self.fileURL),
-           let decoded = try? JSONDecoder().decode([HighScoreEntry].self, from: data),
-           !decoded.isEmpty {
-            self.entries = Self.normalized(decoded)
-        } else {
-            self.entries = Self.normalized(Self.seedEntries)
-        }
+        self.store = BBCHighScoreStore(
+            fileURL: fileURL ?? Self.defaultFileURL,
+            maxEntries: Self.maxEntries,
+            defaultHighest: 0,
+            seed: Self.seedEntries,
+            sort: {
+                if $0.score != $1.score { return $0.score > $1.score }
+                return $0.stage > $1.stage
+            }
+        )
     }
 
-    public var topScore: Int {
-        entries.first?.score ?? 0
-    }
+    public var topScore: Int { store.highest }
 
     public func qualifies(score: Int) -> Bool {
-        guard score > 0 else { return false }
-        if entries.count < Self.maxEntries { return true }
-        return score > (entries.last?.score ?? 0)
+        store.qualifies(score)
     }
 
     public func record(initials: String, score: Int, stage: Int) {
         let clean = String(initials.uppercased().prefix(3)).padding(toLength: 3, withPad: " ", startingAt: 0)
-        entries.append(HighScoreEntry(initials: clean, score: score, stage: stage))
-        entries = Self.normalized(entries)
-        save()
-    }
-
-    private static func normalized(_ list: [HighScoreEntry]) -> [HighScoreEntry] {
-        Array(
-            list.sorted {
-                if $0.score != $1.score { return $0.score > $1.score }
-                return $0.stage > $1.stage
-            }
-            .prefix(maxEntries)
-        )
-    }
-
-    private func save() {
-        let dir = fileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(entries) {
-            try? data.write(to: fileURL, options: [.atomic])
-        }
+        store.insert(HighScoreEntry(initials: clean, score: score, stage: stage))
     }
 }

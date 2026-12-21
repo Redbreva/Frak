@@ -1,4 +1,5 @@
 import AppKit
+import BBCAppShell
 import BBCFrame
 import MetalKit
 
@@ -87,20 +88,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
         renderer = r
         buildMenu()
 
-        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        // The BBC frame: a 4:3 picture over the function-key strip (1024 x 832), as large as fits.
-        let k = min(1.4, min(screen.width * 0.9 / FrameLayout.logical.width, screen.height * 0.9 / FrameLayout.logical.height))
-        let w = FrameLayout.logical.width * k, h = FrameLayout.logical.height * k
-        let rect = NSRect(x: screen.midX - w / 2, y: screen.midY - h / 2, width: w, height: h)
-        window = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                          backing: .buffered, defer: false)
-        window.title = "Frak!"
-        window.collectionBehavior = [.fullScreenPrimary]
-        window.contentMinSize = NSSize(width: 640, height: 520)
-        window.contentAspectRatio = FrameLayout.logical
-        window.backgroundColor = .black
-        window.delegate = self
-        window.acceptsMouseMovedEvents = true
+        window = BBCAppShell.makeWindow(BBCWindowConfig(title: "Frak!"), delegate: self)
+        let rect = window.contentRect(forFrameRect: window.frame)
 
         scene = GameScene(renderer: r, audio: audio, input: input)
         scene.host = self
@@ -134,38 +123,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
     }
 
     private func buildMenu() {
-        let bar = NSMenu()
-        let appItem = NSMenuItem(); bar.addItem(appItem)
-        let app = NSMenu()
-        app.addItem(withTitle: "About Frak!", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        app.addItem(.separator())
-        app.addItem(withTitle: "Hide Frak!", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(.separator())
-        app.addItem(withTitle: "Quit Frak!", action: #selector(quitApp), keyEquivalent: "q")
-        appItem.submenu = app
-
-        let gameItem = NSMenuItem(title: "Game", action: nil, keyEquivalent: ""); bar.addItem(gameItem)
-        let game = NSMenu(title: "Game")
-        game.addItem(withTitle: "New Game", action: #selector(newGame), keyEquivalent: "n")
-        game.addItem(withTitle: "Pause / Resume (F2)", action: #selector(togglePause), keyEquivalent: "p")
-        game.addItem(withTitle: "End Current Game (F11)", action: #selector(endCurrentGame), keyEquivalent: "")
-        game.addItem(withTitle: "Mute Sound", action: #selector(toggleMute), keyEquivalent: "m")
-        gameItem.submenu = game
-
-        let viewItem = NSMenuItem(title: "View", action: nil, keyEquivalent: ""); bar.addItem(viewItem)
-        let viewMenu = NSMenu(title: "View")
-        viewMenu.addItem(withTitle: "Hi-Res / BBC Micro Picture", action: #selector(nextDisplayMode), keyEquivalent: "g")
-        let fs = viewMenu.addItem(withTitle: "Toggle Full Screen", action: #selector(toggleFullScreen), keyEquivalent: "f")
-        fs.keyEquivalentModifierMask = [.command, .control]
-        viewItem.submenu = viewMenu
-        NSApp.mainMenu = bar
+        BBCAppShell.installStandardMenu(BBCMenuConfig(
+            appName: "Frak!",
+            onPauseResume: { [weak self] in self?.scene?.togglePauseFromMenu() },
+            onEndGame: { [weak self] in self?.scene?.pressKey(11) },
+            extraGameItems: [
+                BBCMenuItemSpec(title: "New Game", keyEquivalent: "n") { [weak self] in
+                    self?.scene?.startGame()
+                },
+                BBCMenuItemSpec(title: "Pause / Resume (F2)", keyEquivalent: "p") { [weak self] in
+                    self?.scene?.togglePauseFromMenu()
+                },
+                BBCMenuItemSpec(title: "Mute Sound", keyEquivalent: "m") { [weak self] in
+                    self?.scene?.toggleMute()
+                },
+            ],
+            onToggleDisplayMode: { [weak self] in self?.scene?.cycleDisplayMode() },
+            onToggleFullScreen: { [weak self] in self?.toggleFullScreen() }
+        ))
     }
 
-    @objc func newGame() { scene.startGame() }
-    @objc func togglePause() { scene.togglePauseFromMenu() }
-    @objc func endCurrentGame() { scene.pressKey(11) }
-    @objc func toggleMute() { scene.toggleMute() }
-    @objc func nextDisplayMode() { scene.cycleDisplayMode() }
     @objc func toggleFullScreen() { window.toggleFullScreen(nil) }
     @objc func quitApp() { NSApp.terminate(nil) }
 
@@ -197,14 +174,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
 }
 
 let args = CommandLine.arguments
-if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
-    Snapshot.run(outputDirectory: args[i + 1])
-} else if let i = args.firstIndex(of: "--walkstrip"), i + 1 < args.count {
+if let i = args.firstIndex(of: "--walkstrip"), i + 1 < args.count {
     Snapshot.walkStrip(outputDirectory: args[i + 1])
 } else if let i = args.firstIndex(of: "--climbstrip"), i + 1 < args.count {
     Snapshot.climbStrip(outputDirectory: args[i + 1])
-} else if let i = args.firstIndex(of: "--icon"), i + 1 < args.count {
-    IconRenderer.write(to: args[i + 1])
+} else if BBCAppShell.handleStandardCLI(
+    arguments: args,
+    onIcon: { IconRenderer.write(to: $0.path) },
+    onSnapshot: { Snapshot.run(outputDirectory: $0.path) }
+) {
+    exit(0)
 } else {
     let app = NSApplication.shared
     app.setActivationPolicy(.regular)
