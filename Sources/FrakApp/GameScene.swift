@@ -389,14 +389,15 @@ final class GameScene {
         }
     }
 
-    // The climb is driven by Trogg's height on the climbable, not by time: he changes hands (or, on the BBC Micro, feet)
-    // once per rung, so the gripping hand or foot sits on a rung in the middle of each step, and a stop holds the frame.
-    // Measured from the art at its drawn size (Trogg 44 x 72, a ladder piece 28 x 32 every 28 units):
-    //  - Hi-Res: the raised hand's palm is 6 units below the top of the sprite (64 above his feet); the ladder's two
-    //    rungs, and the chain's two links, sit 8 units either side of each piece's centre.
-    //  - BBC Micro: the lower foot's sole is about 2.6 units above his feet; the ladder's rungs are 6 units thick, centred
-    //    7.25 above and 6.75 below each piece's centre; the chain's cross-bars 5.5 either side of it.
-    //  - Ropes have no rungs: one step per 19 units (the Hi-Res hands' reach) or per 14 (the BBC rung spacing).
+    // The climb is driven by Trogg's height on the climbable, not by time, so a stop holds the frame.
+    //  - Hi-Res: 24 frames per 56 units climbed (reference/trogg_climb_3d). A gripping hand or foot is drawn on its rung
+    //    and stays there as he rises. Rungs and links are 14 units apart, the first 7 below the top of the climbable.
+    //    For the last 74 units he has a second set, in which he takes hold of the ledge and pushes himself up.
+    //  - BBC Micro: he changes feet once per rung. The lower foot's sole is about 2.6 units above his feet; the ladder's
+    //    rungs are 6 units thick, centred 7.25 above and 6.75 below each piece's centre; the chain's cross-bars 5.5 either
+    //    side of it. Ropes have no rungs: one step per 14 units.
+    private static let hiResClimbCycle = 56.0
+    private static let hiResTopOut = 74.0
 
     /// The climbable Trogg is on (the nearest one that spans his height).
     private func currentClimbable() -> ClimbablePiece? {
@@ -406,75 +407,57 @@ final class GameScene {
             .min { abs($0.centerX - p.x) < abs($1.centerX - p.x) }
     }
 
-    /// The heights (world units, y down) of the rungs or links Trogg grips on this climbable, top first; nil for a rope.
-    private func gripHeights(_ c: ClimbablePiece, micro: Bool) -> [Double]? {
-        var ys: [Double] = []
+    /// The heights (world units, y down) of the BBC Micro picture's rungs or links on this climbable, top first; nil for a rope.
+    private func microGripHeights(_ c: ClimbablePiece) -> [Double]? {
         switch engine.level.theme {
         case .prehistoricSkies:
-            for k in 0 ..< c.unitCount {
+            return (0 ..< c.unitCount).flatMap { k -> [Double] in
                 let cy = c.visualTopY + (Double(k) + 0.5) * 28.0
-                ys += micro ? [cy - 7.25, cy + 6.75] : [cy - 8.125, cy + 7.875]
+                return [cy - 7.25, cy + 6.75]
             }
         case .citySkyline:
-            for k in 0 ..< c.unitCount {
+            return (0 ..< c.unitCount).flatMap { k -> [Double] in
                 let cy = c.visualTopY + 28.0 + (Double(k) + 0.5) * 28.0
-                ys += micro ? [cy - 5.5, cy + 5.5] : [cy - 8.0, cy + 8.0]
+                return [cy - 5.5, cy + 5.5]
             }
         case .jungleCanopy:
             return nil
         }
-        return ys
     }
 
-    /// The climbing frame for Trogg's height: 0/1 on BBC Micro, or 0...3 (2 sub-frames per rung) in Hi-Res.
-    private func climbFrame(micro: Bool) -> Int {
-        let y = engine.trogg.pos.y
-        // Hi-Res: the raised hand's palm; BBC Micro: the lower foot's sole, measured in the render at 2.6 units above
-        // his feet, so it rests on a rung in the middle of each step.
-        let anchor = micro ? y - 2.6 : y - 64
+    /// The BBC Micro climbing frame (0 or 1) for Trogg's height.
+    private func microClimbFrame() -> Int {
         guard let c = currentClimbable() else { return 0 }
-        guard let grips = gripHeights(c, micro: micro), !grips.isEmpty else {
-            let step = micro ? 14.0 : 19.0
-            if micro {
-                let i = Int(((anchor - c.visualTopY) / step).rounded())
-                return ((i % 2) + 2) % 2
-            } else {
-                let rungCoord = (c.bottomY - anchor) / step
-                let idx = Int(floor(rungCoord * 2.0 + 0.5))
-                return ((idx % 4) + 4) % 4
-            }
+        let anchor = engine.trogg.pos.y - 2.6
+        guard let grips = microGripHeights(c), !grips.isEmpty else {
+            let i = Int(((anchor - c.visualTopY) / 14.0).rounded())
+            return ((i % 2) + 2) % 2
         }
-        if micro {
-            var best = 0
-            for (i, g) in grips.enumerated() where abs(g - anchor) < abs(grips[best] - anchor) { best = i }
-            // Above the top rung or below the bottom one, keep counting in the same rhythm.
-            let spacing = grips.count > 1 ? (grips.last! - grips.first!) / Double(grips.count - 1) : 14
-            if anchor < grips.first! - spacing / 2 { best = -Int(((grips.first! - anchor) / spacing).rounded()) }
-            if anchor > grips.last! + spacing / 2 { best = grips.count - 1 + Int(((anchor - grips.last!) / spacing).rounded()) }
-            return ((best % 2) + 2) % 2
+        var best = 0
+        for (i, g) in grips.enumerated() where abs(g - anchor) < abs(grips[best] - anchor) { best = i }
+        // Above the top rung or below the bottom one, keep counting in the same rhythm.
+        let spacing = grips.count > 1 ? (grips.last! - grips.first!) / Double(grips.count - 1) : 14
+        if anchor < grips.first! - spacing / 2 { best = -Int(((grips.first! - anchor) / spacing).rounded()) }
+        if anchor > grips.last! + spacing / 2 { best = grips.count - 1 + Int(((anchor - grips.last!) / spacing).rounded()) }
+        return ((best % 2) + 2) % 2
+    }
+
+    /// The Hi-Res climbing sprite for Trogg's height.
+    private func hiResClimbSprite() -> String {
+        let n = TroggClimbData.frames
+        let set = engine.level.theme == .prehistoricSkies ? "ladder" : "rope"
+        guard let c = currentClimbable() else { return "climb.\(set).0" }
+        let y = engine.trogg.pos.y
+        let toLedge = y - c.climbTopY
+        if toLedge < Self.hiResTopOut {
+            let i = Int(toLedge / Self.hiResTopOut * Double(n))
+            return "climb.\(set)top.\(min(max(i, 0), n - 1))"
         }
-        // Hi-Res: continuous rung coordinate increasing by +1.0 per rung climbed upward.
-        // grips is top-first (ascending y); index grips.count - 1 is bottom rung (rungCoord = 0).
-        let spacing = grips.count > 1 ? (grips.last! - grips.first!) / Double(grips.count - 1) : 16.0
-        let rungCoord: Double
-        if anchor <= grips.first! {
-            rungCoord = Double(grips.count - 1) + (grips.first! - anchor) / spacing
-        } else if anchor >= grips.last! {
-            rungCoord = -(anchor - grips.last!) / spacing
-        } else {
-            var coord = 0.0
-            for i in 0 ..< grips.count - 1 {
-                let yTop = grips[i], yBot = grips[i + 1]
-                if anchor >= yTop && anchor <= yBot {
-                    let frac = (yBot - anchor) / max(0.001, yBot - yTop)
-                    coord = Double(grips.count - 1 - (i + 1)) + frac
-                    break
-                }
-            }
-            rungCoord = coord
-        }
-        let idx = Int(floor(rungCoord * 2.0 + 0.5))
-        return ((idx % 4) + 4) % 4
+        // A rope has no rungs, so its rhythm is counted from the ledge, to run on into the last stretch.
+        let rung = engine.level.theme == .jungleCanopy ? c.climbTopY + 35 : c.visualTopY + 7
+        let climbed = (rung - y).truncatingRemainder(dividingBy: Self.hiResClimbCycle)
+        let phase = (climbed < 0 ? climbed + Self.hiResClimbCycle : climbed) / Self.hiResClimbCycle
+        return "climb.\(set).\(min(Int(phase * Double(n)), n - 1))"
     }
 
     private func stepEngine(_ dt: Double, input: InputState) {
@@ -849,7 +832,7 @@ final class GameScene {
         let tp = w(engine.trogg.pos) + SIMD2(0, 34)
         let dirChar = engine.trogg.facing == .left ? "L" : "R"
         let spriteName: String
-        var troggW: Float = 60
+        var troggW: Float = 60, troggH: Float = 72, troggY: Float = 34
         switch debugClimbFrame != nil ? .climbing : (debugWalkFrame != nil ? .walking : engine.trogg.motion) {
         case .idle:
             spriteName = isMicro ? (pfx + "troggWalk\(dirChar)1") : "troggIdle\(dirChar)"
@@ -862,9 +845,13 @@ final class GameScene {
                 spriteName = "troggWalk\(dirChar)\(f)"
             }
         case .climbing:
-            let f = debugClimbFrame ?? climbFrame(micro: isMicro)
-            spriteName = pfx + "troggClimb\(f)"
-            troggW = 44
+            if isMicro {
+                spriteName = pfx + "troggClimb\(debugClimbFrame ?? microClimbFrame())"
+                troggW = 44
+            } else {
+                spriteName = hiResClimbSprite()
+                (troggW, troggH, troggY) = (56, 88, 38) // 6 units below his feet to 82 above
+            }
         case .jumping, .falling:
             spriteName = isMicro ? (pfx + "troggThrow\(dirChar)") : "troggWalk\(dirChar)2"
         case .throwing, .dying:
@@ -873,7 +860,7 @@ final class GameScene {
         if !isMicro && engine.isLightsOut {
             b.sprite("dot", x: tp.x, y: tp.y, w: 96, h: 96, color: glow(color(1, 0.85, 0.45), 0.45))
         }
-        b.sprite(spriteName, x: tp.x, y: tp.y, w: troggW, h: 72, color: RGBA(troggAlpha, troggAlpha, troggAlpha, troggAlpha))
+        b.sprite(spriteName, x: tp.x, y: tp.y - 34 + troggY, w: troggW, h: troggH, color: RGBA(troggAlpha, troggAlpha, troggAlpha, troggAlpha))
 
         // Iconic comic speech bubble on "FRAK!" death!
         if case .dying = engine.phase {
@@ -1290,7 +1277,7 @@ final class GameScene {
     /// Draws this walking frame whatever Trogg is doing (for measuring the walk art), or nil.
     var debugWalkFrame: Int?
     /// The climbing frame that would be drawn now (for the climb-strip check).
-    func debugClimbFrameNow() -> Int { climbFrame(micro: displayMode == .micro) }
+    func debugClimbSpriteNow() -> String { displayMode == .micro ? "\(microClimbFrame())" : hiResClimbSprite() }
 
     /// Draws this climbing frame whatever Trogg is doing (for measuring the climb art), or nil.
     var debugClimbFrame: Int?

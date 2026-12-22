@@ -273,8 +273,8 @@ enum Snapshot {
 
     /// Renders consecutive 60 Hz frames of Trogg climbing up a ladder (stage 1), a rope (stage 2) and a chain (stage 3)
     /// in both pictures, with the view held still (`FrakApp --climbstrip <dir>`): <dir>/<picture>_<stage>_NN.png, each
-    /// climbing frame alone as art_<picture>_<stage>_N.png, and the crop boxes in <dir>/crop.txt.
-    static func climbStrip(outputDirectory: String, frames: Int = 12) {
+    /// BBC climbing frame alone as art_<picture>_<stage>_N.png, and the crop boxes in <dir>/crop.txt.
+    static func climbStrip(outputDirectory: String, frames: Int = 60) {
         guard let device = MTLCreateSystemDefaultDevice(), let renderer = Renderer(device: device) else { return }
         let dir = URL(fileURLWithPath: outputDirectory)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -317,9 +317,9 @@ enum Snapshot {
                     scene.debugPump(seconds: 1.0 / 60.0, input: up)
                     scene.debugClearEffects()
                     shoot(String(format: "%@_%02d", tag, i))
-                    info += "# \(tag) tick \(i) y \(String(format: "%.1f", e.trogg.pos.y)) frame \(scene.debugClimbFrameNow())\n"
+                    info += "# \(tag) tick \(i) y \(String(format: "%.1f", e.trogg.pos.y)) frame \(scene.debugClimbSpriteNow())\n"
                 }
-                for f in 0 ..< (mode == .micro ? 2 : 4) {
+                for f in 0 ..< (mode == .micro ? 2 : 0) {
                     scene.debugClimbFrame = f
                     shoot("art_\(tag)_\(f)")
                 }
@@ -330,7 +330,7 @@ enum Snapshot {
         try? info.write(to: dir.appendingPathComponent("crop.txt"), atomically: true, encoding: .utf8)
         // The climbing frames and the climbables as they sit in the atlas (the whole sprite is the drawn quad).
         let atlas = renderer.atlas
-        for name in ["troggClimb0", "troggClimb1", "troggClimb2", "troggClimb3", "ladderWood", "ladderRope", "ladderChainMid", "ladderChainTop",
+        for name in ["ladderWood", "ladderRope", "ladderChainMid", "ladderChainTop",
                      "bbc_troggClimb0", "bbc_troggClimb1", "bbc_ladderWood", "bbc_ladderRope", "bbc_ladderChainMid",
                      "bbc_ladderChainTop"] {
             let uv = atlas.rect(name).uv

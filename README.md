@@ -1,4 +1,4 @@
-# Frak! (macOS Native Edition) — v1.2
+# Frak! (macOS Native Edition) — v1.3
 
 A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software classic **Frak!**, built in Swift with **AppKit**, **Metal**, **AVAudioEngine**, **GameController**, and **CoreHaptics** — with zero external dependencies.
 
@@ -26,11 +26,22 @@ A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software 
 
 | Release | What | Files |
 |---|---|---|
-| **v1.2** | Current version (this code) | `Frak-v1.2-macOS-arm64.dmg`, `Frak-v1.2-macOS-arm64.zip` |
-| **v1.1** | Previous release | `Frak-v1.1-macOS-arm64.dmg`, `Frak-v1.1-macOS-arm64.zip` |
+| **v1.3** | Current version (this code) | `Frak-v1.3-macOS-arm64.dmg`, `Frak-v1.3-macOS-arm64.zip` |
+| **v1.2** | Previous release | `Frak-v1.2-macOS-arm64.dmg`, `Frak-v1.2-macOS-arm64.zip` |
+| **v1.1** | Earlier release | `Frak-v1.1-macOS-arm64.dmg`, `Frak-v1.1-macOS-arm64.zip` |
 | **v1.0** | First release | `Frak-v1.0-macOS-arm64.dmg`, `Frak-v1.0-macOS-arm64.zip` |
 
-Both are on the [Releases](../../releases) page. The app is ad hoc signed, not notarised: the first time, right-click **Frak.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
+All are on the [Releases](../../releases) page. The app is ad hoc signed, not notarised: the first time, right-click **Frak.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
+
+## What's New in v1.3
+
+- **Trogg climbs properly**: in the Hi-Res picture he goes hand over hand, with each hand and foot staying on its rung,
+  rope or chain link as he rises past it, and he takes hold of the ledge at the top and pushes himself up. There are
+  24 frames each for ladders, for ropes and chains, and for the ledge, in place of the 4 used before.
+- **Even rungs and links**: the Hi-Res ladder rungs and chain links are now evenly spaced. The levels, the climbing speed
+  and the BBC Micro picture are unchanged.
+
+![Trogg climbing a ladder, hand over hand](docs/05_climb.png)
 
 ## What's New in v1.2
 
@@ -82,7 +93,7 @@ Both are on the [Releases](../../releases) page. The app is ad hoc signed, not n
 ### The Screen & Two Pictures (`F12`)
 
 - **The BBC Frame**: the game is played in a fixed 4:3 picture (1024 × 768) over a strip of twelve red BBC function keys, with the score line (SCORE, HIGH, STAGE) along the top, the spare Troggs bottom left, and the LIGHT timer and KEYS bottom right.
-- **Hi-Res**: 3D animated-film CGI Trogg (8-frame left/right walk cycles, throw and rear climb), 3D Scrubblies, Poglets, Hooters, pickups, and 3D sculpted platforms/climbables over HDR parallax skies with subtle bloom.
+- **Hi-Res**: 3D animated-film CGI Trogg (8-frame left/right walk cycles, throw, and a 24-frame climb that grips each rung, rope or chain link and pushes up over the ledge), 3D Scrubblies, Poglets, Hooters, pickups, and 3D sculpted platforms/climbables over HDR parallax skies with subtle bloom.
 - **BBC Micro**: Authentic 1984 pixel-exact BBC Micro Mode 1 sprites decoded directly from the original Acornsoft sprite bank with nearest-neighbor sampling, BBC cyan sky, the BBC font, and a blocky MODE 2 title on the title page.
 
 ## Controls
@@ -137,7 +148,7 @@ open ~/Developer/Builds/Frak/Frak.app
 Make release packages (DMG, zip, checksums in `~/Developer/Builds/Frak/dist/`):
 
 ```zsh
-./package_release.sh 1.2
+./package_release.sh 1.3
 ```
 
 Render the screenshots (`--snapshot`) and the app icon:

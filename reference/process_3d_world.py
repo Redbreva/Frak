@@ -389,7 +389,8 @@ def render_ladder_wood() -> Image.Image:
         z_rail = np.maximum(z_rail, zr)
 
     # Two horizontal cylindrical rungs projecting slightly beyond rails (classic '#' silhouette)
-    rung_ys = (64.0, 192.0)
+    # 14 world units apart (112 px here), also from one piece to the next, so Trogg's climbing hands land on them
+    rung_ys = (72.0, 184.0)
     rung_r = 12.5
     rung_mask = np.zeros((H, W), dtype=bool)
     z_rung = np.zeros((H, W), dtype=np.float32)
@@ -597,9 +598,10 @@ def _chain_torus_link(
 def render_chains() -> dict[str, Image.Image]:
     """Render seamless Top (80x128), Mid (80x128), Bot (80x64) alternating magenta/gold 3D chains."""
     W = 160
-    # Tileable pitch = 64 px at 2x (equals 32 px in 1x), total seamless tile = 256 px (4 links per Mid tile)
+    # Pieces sit 28 world units (224 px here) apart but are 256 px tall, so each also draws the links it shares with
+    # its neighbours. Links are 14 units (112 px) apart throughout, matching the ladder's rungs and Trogg's grip.
     cx = W * 0.5
-    link_rx, link_ry, tube_r = 22.0, 44.0, 12.0
+    link_rx, link_ry, tube_r = 22.0, 42.0, 12.0
 
     def render_segment(h_ss: int, link_specs: list[tuple[float, np.ndarray, bool]]) -> Image.Image:
         yy, xx = np.mgrid[0:h_ss, 0:W].astype(np.float32)
@@ -627,29 +629,32 @@ def render_chains() -> dict[str, Image.Image]:
         alpha = mask_to_aa_alpha(full_mask, blur_px=0.7)
         return downsample_ss(np.dstack([rgb, alpha]), (W // 2, h_ss // 2))
 
-    # Seamless Mid tile (160x256 -> 80x128): period 128 -> magenta front @ 64, 192; gold connecting @ 0, 128, 256
     mid_specs = [
-        (0.0, GOLD_COLOR, False),
+        (16.0, GOLD_COLOR, False),
         (128.0, GOLD_COLOR, False),
-        (256.0, GOLD_COLOR, False),
-        (64.0, MAG_COLOR, True),
-        (192.0, MAG_COLOR, True),
+        (240.0, GOLD_COLOR, False),
+        (-40.0, MAG_COLOR, True),
+        (72.0, MAG_COLOR, True),
+        (184.0, MAG_COLOR, True),
+        (296.0, MAG_COLOR, True),
     ]
     mid_img = render_segment(256, mid_specs)
 
     # Top tile (160x256 -> 80x128): gold top mount ring + magenta link connecting smoothly to Mid @ y=256
     top_specs = [
         (128.0, GOLD_COLOR, False),
-        (256.0, GOLD_COLOR, False),
-        (64.0, GOLD_COLOR, True),
-        (192.0, MAG_COLOR, True),
+        (240.0, GOLD_COLOR, False),
+        (72.0, GOLD_COLOR, True),
+        (184.0, MAG_COLOR, True),
+        (296.0, MAG_COLOR, True),
     ]
     top_img = render_segment(256, top_specs)
 
     # Bot tile (160x128 -> 80x64): connects cleanly from Mid bottom @ y=0 and ends with solid rounded gold clasp
     bot_specs = [
-        (0.0, GOLD_COLOR, False),
-        (56.0, MAG_COLOR, True),
+        (16.0, GOLD_COLOR, False),
+        (-40.0, MAG_COLOR, True),
+        (72.0, MAG_COLOR, True),
     ]
     bot_img = render_segment(128, bot_specs)
 

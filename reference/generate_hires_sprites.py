@@ -751,6 +751,8 @@ def main() -> None:
         "    static let hiResSpritesPNG: [String: String] = [",
     ]
     for key in sorted(hires_pngs):
+        if key.startswith("troggClimb"):
+            continue  # the climb comes from trogg_climb_3d/pack_climb.py
         b64 = base64.b64encode(hires_pngs[key]).decode("ascii")
         lines.append(f'        "{key}": "{b64}",')
     lines.append("    ]")

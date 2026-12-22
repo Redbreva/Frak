@@ -48,6 +48,19 @@ enum Art {
                 addCGImage(key, img, add: add)
             }
         }
+        // Trogg's Hi-Res climb: "climb.<set>.<frame>"
+        if let data = Data(base64Encoded: TroggClimbData.sheetWebP) as CFData?,
+           let src = CGImageSourceCreateWithData(data, nil),
+           let sheet = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+            let w = TroggClimbData.frameWidth, h = TroggClimbData.frameHeight
+            for (row, set) in TroggClimbData.sets.enumerated() {
+                for i in 0 ..< TroggClimbData.frames {
+                    if let img = sheet.cropping(to: CGRect(x: i * w, y: row * h, width: w, height: h)) {
+                        addCGImage("climb.\(set).\(i)", img, add: add)
+                    }
+                }
+            }
+        }
         // Convenient state/bridge aliases pointing at exact HD images
         let hiAliases: [(String, String)] = [
             ("troggIdle", "troggIdleR"),
