@@ -1,6 +1,6 @@
 ---
 title: Frak!
-subtitle: macOS Native Edition — Version 1.3
+subtitle: macOS Native Edition — Version 1.4
 cover: ../02_level1_frak.png
 cover_alt: Frak! Stage 1 Prehistoric in Hi-Res
 palette: 6A1B5E AD3A9A F8E3F4
@@ -87,7 +87,7 @@ The keyboard always works. When a DualSense or Xbox controller is connected, pre
 
 # Display, Audio & Saves
 
-- **Display Modes:** Press **F12** (or **⌘G**) at any time to switch between **Hi-Res** (3D CGI characters, sculpted platforms, HDR parallax skies, subtle bloom) and **BBC Micro** (pixel-exact 1984 Mode 1 sprites, BBC cyan sky, authentic font, and blocky MODE 2 title screen).
+- **Display Modes:** Press **F12** (or **⌘G**) at any time to switch between **Hi-Res** (3D CGI characters, sculpted platforms, HDR parallax skies, subtle bloom) and **BBC Micro** (pixel-exact 1984 Mode 1 sprites, BBC cyan sky, authentic font, and blocky MODE 2 title screen). The first time you play, the game starts in the BBC Micro picture; after that it starts in whichever you used last.
 - **Audio:** Stereo synthesis effects (**F3**) and music (**F4**) adapt to the active display mode.
 - **High Scores:** Top 8 scores with initials and secret phrases save automatically to `~/Library/Application Support/Frak/highscores.json`.
 

@@ -21,8 +21,8 @@ if [[ ! -x "$BIN_PATH" ]]; then
 fi
 
 APP_NAME="Frak.app"
-VERSION="1.3.0"
-BUILD_NUM="4"
+VERSION="1.4.0"
+BUILD_NUM="5"
 
 WORK="$(mktemp -d)"
 APP="$WORK/$APP_NAME"

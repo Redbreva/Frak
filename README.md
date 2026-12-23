@@ -1,4 +1,4 @@
-# Frak! (macOS Native Edition) — v1.3
+# Frak! (macOS Native Edition) — v1.4
 
 A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software classic **Frak!**, built in Swift with **AppKit**, **Metal**, **AVAudioEngine**, **GameController**, and **CoreHaptics** — with zero external dependencies.
 
@@ -26,14 +26,21 @@ A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software 
 
 | Release | What | Files |
 |---|---|---|
-| **v1.3** | Current version (this code) | `Frak-v1.3-macOS-arm64.dmg`, `Frak-v1.3-macOS-arm64.zip` |
-| **v1.2** | Previous release | `Frak-v1.2-macOS-arm64.dmg`, `Frak-v1.2-macOS-arm64.zip` |
+| **v1.4** | Remembered display (this code) | `Frak-v1.4-macOS-arm64.dmg`, `Frak-v1.4-macOS-arm64.zip` |
+| **v1.3** | Hand-over-hand climbing | `Frak-v1.3-macOS-arm64.dmg`, `Frak-v1.3-macOS-arm64.zip` |
+| **v1.2** | The BBC frame and function-key strip | `Frak-v1.2-macOS-arm64.dmg`, `Frak-v1.2-macOS-arm64.zip` |
 | **v1.1** | Earlier release | `Frak-v1.1-macOS-arm64.dmg`, `Frak-v1.1-macOS-arm64.zip` |
 | **v1.0** | First release | `Frak-v1.0-macOS-arm64.dmg`, `Frak-v1.0-macOS-arm64.zip` |
 
 All are on the [Releases](../../releases) page. The app is ad hoc signed, not notarised: the first time, right-click **Frak.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
-## What's New in v1.3
+## What's New in v1.4
+
+- **The game remembers your display**: it now starts in the BBC Micro picture the first time (it always started in Hi-Res), then in whichever you last chose with `F12`.
+
+The game is unchanged.
+
+## What Was New in v1.3
 
 - **Trogg climbs properly**: in the Hi-Res picture he goes hand over hand, with each hand and foot staying on its rung,
   rope or chain link as he rises past it, and he takes hold of the ledge at the top and pushes himself up. There are
@@ -43,7 +50,7 @@ All are on the [Releases](../../releases) page. The app is ad hoc signed, not no
 
 ![Trogg climbing a ladder, hand over hand](docs/05_climb.png)
 
-## What's New in v1.2
+## What Was New in v1.2
 
 - **The BBC frame**: a fixed 4:3 picture (1024 × 768) over a strip of twelve red BBC function keys. The window is
   1024 × 832 and keeps its shape when resized, with black bars round it. The side panels and the in-game menus have gone.
@@ -148,7 +155,7 @@ open ~/Developer/Builds/Frak/Frak.app
 Make release packages (DMG, zip, checksums in `~/Developer/Builds/Frak/dist/`):
 
 ```zsh
-./package_release.sh 1.3
+./package_release.sh 1.4
 ```
 
 Render the screenshots (`--snapshot`) and the app icon:

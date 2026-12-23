@@ -92,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, MTKViewDelegate, GameS
         let rect = window.contentRect(forFrameRect: window.frame)
 
         scene = GameScene(renderer: r, audio: audio, input: input)
+        scene?.restoreDisplayMode()
         scene.host = self
 
         view = GameView(frame: NSRect(origin: .zero, size: rect.size), device: device)
