@@ -17,7 +17,7 @@ let package = Package(
         )
     ],
     dependencies: [
-        .package(url: "https://github.com/Redbreva/BBCGameKit.git", from: "1.3.0"),
+        .package(url: "https://github.com/Redbreva/BBCGameKit.git", from: "1.4.0"),
     ],
     targets: [
         .target(

@@ -117,6 +117,21 @@ final class InputManager {
 
     func isHeld(_ code: UInt16) -> Bool { keys.contains(code) }
 
+    /// Space, Return or A has just started the game, and must be let go before it does anything in it.
+    func dropStartKeys() {
+        for k in [K.space, K.enter, K.keypadEnter] {
+            keys.remove(k)
+            pressedThisFrame.remove(k)
+        }
+        startHeld = true
+    }
+
+    private var startHeld = false
+    private func padA(_ pad: GCExtendedGamepad) -> Bool {
+        if !pad.buttonA.isPressed { startHeld = false }
+        return pad.buttonA.isPressed && !startHeld
+    }
+
     func clearAll() {
         keys.removeAll()
         pressedThisFrame.removeAll()
@@ -186,7 +201,7 @@ final class InputManager {
             if ly >  0.40 || pad.dpad.up.isPressed    { inp.up = true; used = true }
             if ly < -0.40 || pad.dpad.down.isPressed  { inp.down = true; used = true }
 
-            let jumpNow = pad.buttonA.isPressed
+            let jumpNow = padA(pad)
             if jumpNow { inp.jumpHeld = true; used = true }
             if edge("gp_jump", jumpNow) { inp.jumpPressed = true; used = true }
 

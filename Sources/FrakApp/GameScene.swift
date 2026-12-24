@@ -130,6 +130,7 @@ final class GameScene {
 
     func startGame() {
         controllerSession.clearPauseBanner()
+        input.dropStartKeys()
         effects.reset()
         audio.stopSong()
         lightAmbient = 1.0
@@ -595,6 +596,7 @@ final class GameScene {
 
         frame.worldXform = SIMD4(c.x, c.y, 2 / viewW, (flipY ? -2 : 2) / viewH)
         frame.hudXform = SIMD4(W / 2, H / 2, 2 / W, 2 / H)
+        frame.soft = { if case .title = engine.phase { return !isRetro }; return false }()
 
         // The play field: the whole width of the picture, between the two bands (from the top left, normalized).
         let fieldTop = topBand * s / H, fieldH = (H - (topBand + bottomBand) * s) / H
@@ -1031,7 +1033,7 @@ final class GameScene {
         let s = H / 768
         // The F5-F7 pages have a solid background of their own, so the field doesn't show through.
         h.rect(x: 0, y: bottomBand * s, w: W, h: H - (topBand + bottomBand) * s,
-               color: page == .none ? RGBA(0, 0, 0, isRetro ? 0.55 : 0.45) : color(0.02, 0.016, 0.03))
+               color: page == .none ? RGBA(0, 0, 0, isRetro ? 0.55 : TitleBackdrop.linearFade) : color(0.02, 0.016, 0.03))
         drawScoreLine(into: &h, W: W, H: H)
         drawBottomBand(into: &h, W: W, H: H)
         switch page {

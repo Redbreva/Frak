@@ -1,6 +1,6 @@
 ---
 title: Frak!
-subtitle: macOS Native Edition — Version 1.4
+subtitle: macOS Native Edition — Version 1.5
 cover: ../02_level1_frak.png
 cover_alt: Frak! Stage 1 Prehistoric in Hi-Res
 palette: 6A1B5E AD3A9A F8E3F4

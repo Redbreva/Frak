@@ -1,4 +1,4 @@
-# Frak! (macOS Native Edition) — v1.4
+# Frak! (macOS Native Edition) — v1.5
 
 A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software classic **Frak!**, built in Swift with **AppKit**, **Metal**, **AVAudioEngine**, **GameController**, and **CoreHaptics** — with zero external dependencies.
 
@@ -26,7 +26,8 @@ A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software 
 
 | Release | What | Files |
 |---|---|---|
-| **v1.4** | Remembered display (this code) | `Frak-v1.4-macOS-arm64.dmg`, `Frak-v1.4-macOS-arm64.zip` |
+| **v1.5** | Clearer title page and a clean start (this code) | `Frak-v1.5-macOS-arm64.dmg`, `Frak-v1.5-macOS-arm64.zip` |
+| **v1.4** | Remembered display | `Frak-v1.4-macOS-arm64.dmg`, `Frak-v1.4-macOS-arm64.zip` |
 | **v1.3** | Hand-over-hand climbing | `Frak-v1.3-macOS-arm64.dmg`, `Frak-v1.3-macOS-arm64.zip` |
 | **v1.2** | The BBC frame and function-key strip | `Frak-v1.2-macOS-arm64.dmg`, `Frak-v1.2-macOS-arm64.zip` |
 | **v1.1** | Earlier release | `Frak-v1.1-macOS-arm64.dmg`, `Frak-v1.1-macOS-arm64.zip` |
@@ -34,7 +35,12 @@ A standalone, native macOS recreation of the 1984 BBC Micro / Aardvark Software 
 
 All are on the [Releases](../../releases) page. The app is ad hoc signed, not notarised: the first time, right-click **Frak.app** and choose **Open** (or allow it in **System Settings › Privacy & Security**).
 
-## What's New in v1.4
+## What's New in v1.5
+
+- **A clearer Hi-Res title page**: the game behind the lettering is darker and a little out of focus.
+- **A clean start**: the key or button that starts a game is no longer also taken as your first move or shot in it.
+
+## What Was New in v1.4
 
 - **The game remembers your display**: it now starts in the BBC Micro picture the first time (it always started in Hi-Res), then in whichever you last chose with `F12`.
 
@@ -155,7 +161,7 @@ open ~/Developer/Builds/Frak/Frak.app
 Make release packages (DMG, zip, checksums in `~/Developer/Builds/Frak/dist/`):
 
 ```zsh
-./package_release.sh 1.4
+./package_release.sh 1.5
 ```
 
 Render the screenshots (`--snapshot`) and the app icon:
