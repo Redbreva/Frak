@@ -1049,7 +1049,7 @@ final class GameScene {
             let width = min(W * 0.62, 640 * s), maxP = 16 * s
             let p = min(maxP, width / 39)
             let ly = H * 0.68
-            h.rect(x: W / 2 - 39 * p / 2 - 16 * s, y: ly - 5.5 * p, w: 39 * p + 32 * s, h: 11 * p, color: black)
+            TitlePanel.bbcTitle("FRAK!", into: &h, cx: W / 2, cy: ly, width: width, maxPixel: maxP, scale: s)
             BBCTitle.draw("FRAK!", into: &h, cx: W / 2, cy: ly, width: width, maxPixel: maxP, rows: rows)
             drawBang(into: &h, cx: W / 2, cy: ly, p: p, chars: 5, index: 4, rows: rows)
             tagY = ly - 5.5 * p - 24 * s
@@ -1057,26 +1057,27 @@ final class GameScene {
             let ly = H * 0.68
             let logoW = min(W * 0.72, 740 * s), logoH = logoW * 280 / 1024
             // On its own dark panel, so the statues on the ledges behind don't show through the letters.
-            h.rect(x: W / 2 - logoW * 0.5 - 12 * s, y: ly - logoH * 0.5 - 8 * s, w: logoW + 24 * s, h: logoH + 16 * s, color: card)
+            TitlePanel.box(into: &h, x: W / 2 - logoW * 0.5 - 12 * s, y: ly - logoH * 0.5 - 8 * s, w: logoW + 24 * s, h: logoH + 16 * s,
+                           scale: s, style: .init(fill: card))
             h.sprite("dot", x: W / 2, y: ly, w: logoW * 1.2, h: logoH * 1.4, color: glow(color(1.0, 0.65, 0.15), 0.22))
             h.sprite("logo", x: W / 2, y: ly, w: logoW, h: logoH)
             tagY = ly - logoH * 0.56 - 6 * s
         }
         // Each line of text on its own black, so ledges and ladders don't run through it.
         let tag = "TROGG & HIS TRUSTY YO-YO  ·  COLLECT ALL THE KEYS!"
-        backing(&h, cx: W / 2, y: tagY, w: h.textWidth(tag, size: 16 * s, style: bodyStyle, tracking: 3 * s), size: 16 * s, s: s)
+        TitlePanel.line(into: &h, cx: W / 2, y: tagY, width: h.textWidth(tag, size: 16 * s, style: bodyStyle, tracking: 3 * s), size: 16 * s, scale: s, style: panel)
         h.text(tag, x: W / 2, y: tagY, size: 16 * s, style: bodyStyle, align: .center, color: color(1, 0.92, 0.48), tracking: 3 * s)
 
         let blink: Float = Int(time * 2) % 2 == 0 ? 1 : 0.55
         let press = "PRESS SPACE OR F1 TO PLAY"
-        backing(&h, cx: W / 2, y: H * 0.36, w: h.textWidth(press, size: 25 * s, style: headStyle, tracking: 3 * s), size: 25 * s, s: s)
+        TitlePanel.line(into: &h, cx: W / 2, y: H * 0.36, width: h.textWidth(press, size: 25 * s, style: headStyle, tracking: 3 * s), size: 25 * s, scale: s, style: panel)
         h.glowText(press, x: W / 2, y: H * 0.36, size: 25 * s, style: headStyle, color: gold * blink,
                    glowStrength: isRetro ? 0 : 0.3, tracking: 3 * s)
         let top3 = engine.highScoreStore.entries.prefix(3)
         let rowY = H * 0.27
         if !top3.isEmpty {
             let y1 = rowY - Float(top3.count - 1) * 26 * s
-            h.rect(x: W / 2 - 134 * s, y: y1 - 12 * s, w: 268 * s, h: rowY - y1 + 36 * s, color: panel)
+            TitlePanel.rows(into: &h, cx: W / 2, first: rowY, last: y1, width: 268 * s, scale: s, style: panel)
         }
         for (i, e) in top3.enumerated() {
             let y = rowY - Float(i) * 26 * s
@@ -1086,7 +1087,7 @@ final class GameScene {
             h.text("\(e.score)", x: W / 2 + 110 * s, y: y, size: 18 * s, style: .mono, align: .right, color: c)
         }
         let hint = "F5 HIGH SCORES   ·   F6 CONTROLS   ·   F7 CAST & POINTS"
-        backing(&h, cx: W / 2, y: H * 0.07, w: h.textWidth(hint, size: 14 * s, style: bodyStyle, tracking: 1 * s), size: 14 * s, s: s)
+        TitlePanel.line(into: &h, cx: W / 2, y: H * 0.07, width: h.textWidth(hint, size: 14 * s, style: bodyStyle, tracking: 1 * s), size: 14 * s, scale: s, style: panel)
         h.text(hint, x: W / 2, y: H * 0.07, size: 14 * s, style: bodyStyle, align: .center, color: grey, tracking: 1 * s)
     }
 
@@ -1103,12 +1104,7 @@ final class GameScene {
     private var card: RGBA { isRetro ? RGBA(0, 0, 0, 1) : RGBA(0.02, 0.03, 0.06, 0.88) }
 
     /// Behind title text: 70% black in Hi-Res; solid black in the BBC Micro picture, so ledges stop cleanly at its edge.
-    private var panel: RGBA { isRetro ? RGBA(0, 0, 0, 1) : RGBA(0, 0, 0, 0.7) }
-
-    /// A black panel behind one line of text centred on cx, with a little padding.
-    private func backing(_ h: inout SpriteBatch, cx: Float, y: Float, w: Float, size: Float, s: Float) {
-        h.rect(x: cx - w / 2 - 14 * s, y: y - 0.45 * size - 4 * s, w: w + 28 * s, h: size * 1.45 + 8 * s, color: panel)
-    }
+    private var panel: TitlePanel.Style { .standard(bbc: isRetro) }
 
     private func pageHeading(_ title: String, into h: inout SpriteBatch, W: Float, H: Float) {
         let s = H / 768
