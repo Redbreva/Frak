@@ -222,18 +222,6 @@ final class InputManager {
         return inp
     }
 
-    func consumeControllerPauseEdge() -> Bool {
-        guard controllerEnabled, let pad = controllerMonitor.extendedGamepad else { return false }
-        let now = pad.buttonMenu.isPressed
-        let was = prevButtons["gp_menu"] ?? false
-        prevButtons["gp_menu"] = now
-        if now && !was {
-            lastDevice = controller.map(Self.kind(of:)) ?? .gamepad
-            return true
-        }
-        return false
-    }
-
     func menu() -> MenuInput {
         var m = MenuInput()
         m.up = wasPressed(K.up) || wasPressed(K.w)
@@ -257,7 +245,7 @@ final class InputManager {
             if edge("m_right", pad.dpad.right.isPressed || lx > 0.6) { m.right = true }
             if edge("m_a", pad.buttonA.isPressed) { m.confirm = true }
             if edge("m_b", pad.buttonB.isPressed) { m.back = true }
-            if edge("m_menu", pad.buttonMenu.isPressed) { m.pause = true }
+            if edge("m_menu", pad.buttonMenu.isPressed) { m.pause = true; lastDevice = controller.map(Self.kind(of:)) ?? .gamepad }
         }
         return m
     }
