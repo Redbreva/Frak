@@ -176,6 +176,11 @@ Render the screenshots (`--snapshot`) and the app icon:
 ~/Developer/Builds/Frak/Frak.app/Contents/MacOS/FrakApp --icon assets/AppIcon.png
 ```
 
+### In a browser
+
+`Web` builds the same game for a web browser, from the same source: see [Web/README.md](Web/README.md). It is not part of the
+Mac downloads, and the Mac app doesn't need it.
+
 ## Project Structure
 
 | Path | What |
@@ -186,4 +191,5 @@ Render the screenshots (`--snapshot`) and the app icon:
 | `reference/` | The original disc image (`Disc006-Frak.ssd`), its decoded files and the scripts that decode it |
 | `assets/` | The app icon |
 | `docs/` | The gallery pictures, and `guide/` (the user guide's source) |
+| `Web/` | The browser version: its own shaders and settings; the rest is shared, in BBCGameKit |
 | `bundle_app.sh`, `run_tests.sh`, `package_release.sh` | Build the app, run the tests, make the release downloads |
